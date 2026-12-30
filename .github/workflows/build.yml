@@ -37,7 +37,9 @@ jobs:
         run: gh release upload "$GITHUB_REF_NAME" build/*.AppImage* --clobber
 
   mac:
-    runs-on: macos-15
+    # Apple chip and Intel
+    strategy: {fail-fast: false, matrix: {os: [macos-15, macos-15-intel]}}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with: {submodules: true, fetch-depth: 0}
@@ -62,8 +64,8 @@ jobs:
           softwareupdate --install-rosetta --agree-to-license || true
           arch -x86_64 /Applications/qFlipperAgent.app/Contents/MacOS/qFlipperAgent --connect-agent cursor
       - uses: actions/upload-artifact@v4
-        with: {name: mac, path: "build_mac/*.dmg*\nbuild_mac/screen.png", if-no-files-found: error}
-      - if: github.ref_type == 'tag'
+        with: {name: "${{ matrix.os }}", path: "build_mac/*.dmg*\nbuild_mac/screen.png", if-no-files-found: error}
+      - if: github.ref_type == 'tag' && matrix.os == 'macos-15'
         run: gh release upload "$GITHUB_REF_NAME" build_mac/*.dmg* --clobber
 
   windows:
