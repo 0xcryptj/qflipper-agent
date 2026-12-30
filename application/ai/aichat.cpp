@@ -46,6 +46,7 @@ static const auto OPENROUTER_SERVER = QStringLiteral("https://openrouter.ai/api/
 static const auto LM_STUDIO_SERVER = QStringLiteral("http://127.0.0.1:1234/v1");
 // Small enough for most computers, can use tools and see the screen
 static const auto STARTER_MODEL = QStringLiteral("qwen3-vl:4b");
+static const auto LOCAL_ONLY_KEY = QStringLiteral("AiLocalOnly");
 static const auto MODEL_KEY = QStringLiteral("AiModel");
 static const auto SCREEN_NOTE = QStringLiteral("Current Flipper screen:");
 
@@ -68,6 +69,7 @@ AiChat::AiChat(ApplicationBackend *backend, const DeviceMetrics *metrics, QObjec
     m_busy(false),
     m_awaitingApproval(false),
     m_autoApprove(false),
+    m_localOnly(m_settings.value(LOCAL_ONLY_KEY, false).toBool()),
     m_screenRequested(false)
 {
     m_callTimeout.setSingleShot(true);
@@ -134,6 +136,40 @@ void AiChat::setAutoApprove(bool set)
     }
 }
 
+bool AiChat::localOnly() const
+{
+    return m_localOnly;
+}
+
+void AiChat::setLocalOnly(bool set)
+{
+    if(set == m_localOnly) {
+        return;
+    }
+
+    m_localOnly = set;
+    m_settings.setValue(LOCAL_ONLY_KEY, set);
+    emit localOnlyChanged();
+
+    if(set) {
+        // What an agent already runs is finished, half a flash is worse
+        if(!m_isAgentCall || m_awaitingApproval) {
+            stop();
+        }
+        setAgent(QString());
+        nextAgentCall();
+    }
+
+    if(set && !isLocal(QUrl(serverUrl()))) {
+        useThisComputer();
+    } else {
+        // Ollama may also offer models that run elsewhere
+        m_models.clear();
+        emit modelsChanged();
+        refreshModels();
+    }
+}
+
 const QString AiChat::serverUrl() const
 {
     return m_settings.value(SERVER_URL_KEY, LOCAL_SERVER).toString();
@@ -148,6 +184,9 @@ void AiChat::setServerUrl(const QString &url)
     }
 
     if(newUrl == serverUrl()) {
+        return;
+    } else if(m_localOnly && !isLocal(QUrl(newUrl))) {
+        setSetupStatus(tr("\"Local AI only\" is on, and this one is not on this computer."));
         return;
     }
 
@@ -389,6 +428,10 @@ void AiChat::refreshModels()
                                           tr("%1 did not accept this. Check the key and try again.").arg(url.host()));
         }
 
+        if(m_localOnly && !models.contains(model())) {
+            setModel(QString());
+        }
+
         if(model().isEmpty() && !models.isEmpty()) {
             // Being able to see the screen matters more than anything else
             const auto seeing = std::find_if(models.begin(), models.end(), [=](const QString &name) { return m_hasVision.value(name, false); });
@@ -461,7 +504,9 @@ void AiChat::refreshModels()
             const auto name = entry.toObject()["name"].toString();
             const auto capabilities = entry.toObject()["capabilities"].toArray();
 
-            if(capabilities.isEmpty() || capabilities.contains(QStringLiteral("tools"))) {
+            if(m_localOnly && !entry.toObject()["remote_host"].toString().isEmpty()) {
+                continue;
+            } else if(capabilities.isEmpty() || capabilities.contains(QStringLiteral("tools"))) {
                 models.append(name);
                 m_hasVision[name] = capabilities.contains(QStringLiteral("vision"));
             }
@@ -531,6 +576,11 @@ void AiChat::requestReply()
 {
     if(model().isEmpty()) {
         fail(tr("No model selected. Is the AI server running at %1?").arg(serverUrl()));
+        return;
+    }
+
+    if(m_localOnly && !(isLocal(serverUrl()) && m_models.contains(model()))) {
+        fail(tr("\"Local AI only\" is on, and %1 is not a model on this computer.").arg(model()));
         return;
     }
 
@@ -664,6 +714,10 @@ void AiChat::cancelForAgent(int id)
 
 void AiChat::nextAgentCall()
 {
+    while(m_localOnly && m_agentCalls.size() > (m_isAgentCall ? 1 : 0)) {
+        m_agentCalls.takeLast().reply(QStringLiteral("Error: the user only lets the AI on this computer use the Flipper. They can turn off \"Local AI only\" in the app."), QByteArray());
+    }
+
     if(m_busy || m_agentCalls.isEmpty()) {
         return;
     }
@@ -852,6 +906,8 @@ void AiChat::whenDone(AbstractOperation *operation, const std::function<void()> 
 void AiChat::getDeviceInfo()
 {
     const auto &info = m_backend->deviceState()->deviceInfo();
+    // In words, as small models mix up free and used otherwise
+    const auto space = QStringLiteral("%1% free, %2% used").arg(info.storage.externalFree).arg(100 - info.storage.externalFree);
 
     const QJsonObject result {
         {"name", info.name},
@@ -860,9 +916,7 @@ void AiChat::getDeviceInfo()
         {"firmware_version", info.firmware.version},
         {"firmware_channel", info.firmware.channel},
         {"firmware_date", info.firmware.date.toString(Qt::ISODate)},
-        {"sd_card_present", info.storage.isExternalPresent},
-        {"sd_card_free_percent", info.storage.externalFree},
-        {"internal_free_percent", info.storage.internalFree}
+        {"sd_card", info.storage.isExternalPresent ? space : QStringLiteral("none inserted")}
     };
 
     finishCall(QJsonDocument(result).toJson(QJsonDocument::Compact));

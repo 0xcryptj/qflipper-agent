@@ -61,7 +61,19 @@ FocusScope {
     readonly property var provider: isOther || !isListed ? providers[providers.length - 1] : isBuiltIn ? providers[0] :
                                     providers.find(entry => entry.url === Chat.serverUrl)
 
+    // The hosted ones are not a choice while only local AI is allowed
+    readonly property var choices: Chat.localOnly ? [providers[0], providers[providers.length - 1]] : providers
+
     property bool collapsed: false
+    // Shows how to connect an AI in place of the chat
+    property bool isSetup: false
+
+    function showChat() {
+        isSetup = false;
+        input.forceActiveFocus();
+    }
+
+    Keys.onEscapePressed: if(isSetup) showChat()
 
     // AI apps on this computer the user has not been asked about yet
     readonly property var newApps: AgentApps.apps.filter(app => !app.asked)
@@ -72,14 +84,16 @@ FocusScope {
         // Nothing to talk to yet
         function onModelsChanged() {
             if(Chat.models.length === 0 && !AgentApps.apps.some(app => app.connected)) {
-                setup.visible = true;
+                panel.isSetup = true;
             }
         }
+
+        function onMessagesChanged() { shown.sync(); }
 
         // The question must not wait behind the window of the agent that caused it
         function onApprovalChanged() {
             const win = panel.Window.window;
-            if(panel.needsApproval) panel.collapsed = false;
+            if(panel.needsApproval) { panel.collapsed = false; panel.isSetup = false; }
             if(panel.needsApproval && Chat.agent && win && !win.active) {
                 win.show();
                 win.raise();
@@ -102,6 +116,7 @@ FocusScope {
     function submit() {
         if(!Chat.busy && input.text.trim()) {
             Chat.send(input.text);
+            list.toEnd();
             input.clear();
         }
     }
@@ -164,11 +179,11 @@ FocusScope {
             }
 
             SmallButton {
-                text: qsTr("Setup")
+                text: panel.isSetup ? qsTr("Chat") : qsTr("Setup")
                 font.pixelSize: 22
                 Layout.preferredWidth: 62
-                highlighted: setup.visible
-                onClicked: setup.visible = !setup.visible
+                highlighted: panel.isSetup
+                onClicked: panel.isSetup ? panel.showChat() : panel.isSetup = true
             }
 
             SmallButton {
@@ -189,451 +204,358 @@ FocusScope {
             }
         }
 
+        // Everything about which AI is used, in place of the chat
         ColumnLayout {
-            id: setup
-
-            visible: false
-            spacing: 6
+            visible: panel.isSetup
+            spacing: 10
             Layout.fillWidth: true
+            Layout.fillHeight: true
 
-            ChatText {
-                Layout.fillWidth: true
-                text: qsTr("Which AI should this chat use?")
-            }
-
-            LogoComboBox {
-                id: providerBox
-
-                Layout.fillWidth: true
-                model: panel.providers.map(entry => entry.name)
-                logo: name => "qrc:/assets/gfx/ai/%1.svg".arg(panel.providers.find(entry => entry.name === name).logo)
-                currentIndex: panel.providers.indexOf(panel.provider)
-                enabled: !Chat.busy
-
-                Accessible.name: qsTr("AI provider")
-                onActivated: function(index) {
-                    const entry = panel.providers[index];
-                    panel.isOther = !entry.url && index > 0;
-                    keyField.clear();
-
-                    if(index === 0) {
-                        Chat.useThisComputer();
-                    } else if(entry.url) {
-                        Chat.chooseServer(entry.url);
-                    }
-                    // The choice of the user has cut the binding
-                    currentIndex = Qt.binding(() => panel.providers.indexOf(panel.provider));
-                }
-            }
-
-            ChatText {
-                Layout.fillWidth: true
-                font.pixelSize: 14
-                text: panel.isOther && panel.isListed ? panel.provider.help : Chat.setupStatus || (Chat.models.length > 0 ? qsTr("Ready. Ask your Flipper anything below.") : panel.provider.help)
-            }
-
-            // One button for the next step
             SmallButton {
                 Layout.fillWidth: true
-                font.pixelSize: 20
+                text: qsTr("Back to chat")
+                font.pixelSize: 22
                 highlighted: true
-
-                readonly property bool isFree: panel.provider === panel.providers[0]
-                visible: Chat.models.length === 0 && (isFree ? !Chat.downloading : !!panel.provider.keys)
-
-                text: !isFree ? panel.provider.action || qsTr("1. Get your key") :
-                      Chat.needsModel ? qsTr("Download a free AI (3 GB)") : qsTr("Get Ollama")
-
-                onClicked: {
-                    if(!isFree && panel.provider.keys === "sign-in") {
-                        Chat.signIn();
-                    } else if(isFree && Chat.needsModel) {
-                        Chat.downloadModel();
-                    } else {
-                        Qt.openUrlExternally(isFree ? "https://ollama.com/download" : panel.provider.keys);
-                    }
-                }
+                icon.source: "qrc:/assets/gfx/symbolic/arrow-back-small.svg"
+                icon.width: 8
+                icon.height: 14
+                onClicked: panel.showChat()
             }
 
-            TextField {
-                id: serverField
+            Flickable {
+                id: setupView
 
-                visible: panel.provider === panel.providers[panel.providers.length - 1]
                 Layout.fillWidth: true
-                text: panel.isOther && panel.isListed ? "" : Chat.serverUrl
-                placeholderText: "https://example.com/v1"
-                placeholderTextColor: Theme.color.mediumorange1
-                selectByMouse: true
+                Layout.fillHeight: true
 
-                font.pixelSize: 14
-                font.family: "Share Tech Mono"
-                color: Theme.color.lightorange2
-                selectionColor: Theme.color.lightorange2
-                selectedTextColor: Theme.color.darkorange1
+                clip: true
+                contentWidth: width
+                contentHeight: setupContent.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
 
-                Accessible.name: qsTr("AI server address")
-                onEditingFinished: if(text.trim()) Chat.chooseServer(text)
+                ScrollBar.vertical: ScrollBar { policy: setupView.contentHeight > setupView.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
 
-                background: Rectangle {
-                    radius: 5
-                    color: "black"
-                    border.width: serverField.activeFocus ? 2 : 1
-                    border.color: serverField.activeFocus ? Theme.color.lightorange2 : Theme.color.mediumorange1
-                }
-            }
+                ColumnLayout {
+                    id: setupContent
 
-            RowLayout {
-                spacing: 6
-                visible: panel.provider !== panel.providers[0]
-                Layout.fillWidth: true
+                    width: setupView.width - 14
+                    spacing: 10
 
-                TextField {
-                    id: keyField
+                    ColumnLayout {
+                        id: setup
 
-                    Layout.fillWidth: true
-                    echoMode: TextInput.Password
-                    placeholderText: Chat.models.length > 0 ? qsTr("Paste a new key to change it") : panel.provider.keys === "sign-in" ? qsTr("Or paste a key") : panel.isOther ? qsTr("Key, if it needs one") : qsTr("2. Paste it here")
-                    placeholderTextColor: Theme.color.mediumorange1
-                    selectByMouse: true
+                        spacing: 6
+                        Layout.fillWidth: true
 
-                    font.pixelSize: 14
-                    font.family: "Share Tech Mono"
-                    color: Theme.color.lightorange2
-                    selectionColor: Theme.color.lightorange2
-                    selectedTextColor: Theme.color.darkorange1
+                        ChatText {
+                            Layout.fillWidth: true
+                            text: qsTr("Which AI should this chat use?")
+                        }
 
-                    Accessible.name: qsTr("API key")
-                    onAccepted: { Chat.useKey(text); clear(); panel.isOther = false; }
+                        LogoComboBox {
+                            id: providerBox
 
-                    background: Rectangle {
-                        radius: 5
-                        color: "black"
-                        border.width: keyField.activeFocus ? 2 : 1
-                        border.color: keyField.activeFocus ? Theme.color.lightorange2 : Theme.color.mediumorange1
+                            Layout.fillWidth: true
+                            model: panel.choices.map(entry => entry.name)
+                            logo: name => "qrc:/assets/gfx/ai/%1.svg".arg(panel.providers.find(entry => entry.name === name).logo)
+                            currentIndex: panel.choices.indexOf(panel.provider)
+                            enabled: !Chat.busy
+
+                            Accessible.name: qsTr("AI provider")
+                            onActivated: function(index) {
+                                const entry = panel.choices[index];
+                                panel.isOther = !entry.url && index > 0;
+                                keyField.clear();
+
+                                if(index === 0) {
+                                    Chat.useThisComputer();
+                                } else if(entry.url) {
+                                    Chat.chooseServer(entry.url);
+                                }
+                                // The choice of the user has cut the binding
+                                currentIndex = Qt.binding(() => panel.choices.indexOf(panel.provider));
+                            }
+                        }
+
+                        ChatText {
+                            Layout.fillWidth: true
+                            font.pixelSize: 14
+                            text: panel.isOther && panel.isListed ? panel.provider.help : Chat.setupStatus || (Chat.models.length > 0 ? qsTr("Ready. Ask your Flipper anything below.") : panel.provider.help)
+                        }
+
+                        // One button for the next step
+                        SmallButton {
+                            Layout.fillWidth: true
+                            font.pixelSize: 20
+                            highlighted: true
+
+                            readonly property bool isFree: panel.provider === panel.providers[0]
+                            visible: Chat.models.length === 0 && (isFree ? !Chat.downloading : !!panel.provider.keys)
+
+                            text: !isFree ? panel.provider.action || qsTr("1. Get your key") :
+                                  Chat.needsModel ? qsTr("Download a free AI (3 GB)") : qsTr("Get Ollama")
+
+                            onClicked: {
+                                if(!isFree && panel.provider.keys === "sign-in") {
+                                    Chat.signIn();
+                                } else if(isFree && Chat.needsModel) {
+                                    Chat.downloadModel();
+                                } else {
+                                    Qt.openUrlExternally(isFree ? "https://ollama.com/download" : panel.provider.keys);
+                                }
+                            }
+                        }
+
+                        TextField {
+                            id: serverField
+
+                            visible: panel.provider === panel.providers[panel.providers.length - 1]
+                            Layout.fillWidth: true
+                            text: panel.isOther && panel.isListed ? "" : Chat.serverUrl
+                            placeholderText: "https://example.com/v1"
+                            placeholderTextColor: Theme.color.mediumorange1
+                            selectByMouse: true
+
+                            font.pixelSize: 14
+                            font.family: "Share Tech Mono"
+                            color: Theme.color.lightorange2
+                            selectionColor: Theme.color.lightorange2
+                            selectedTextColor: Theme.color.darkorange1
+
+                            Accessible.name: qsTr("AI server address")
+                            onEditingFinished: if(text.trim()) Chat.chooseServer(text)
+
+                            background: Rectangle {
+                                radius: 5
+                                color: "black"
+                                border.width: serverField.activeFocus ? 2 : 1
+                                border.color: serverField.activeFocus ? Theme.color.lightorange2 : Theme.color.mediumorange1
+                            }
+                        }
+
+                        RowLayout {
+                            spacing: 6
+                            visible: panel.provider !== panel.providers[0]
+                            Layout.fillWidth: true
+
+                            TextField {
+                                id: keyField
+
+                                Layout.fillWidth: true
+                                echoMode: TextInput.Password
+                                placeholderText: Chat.models.length > 0 ? qsTr("Paste a new key to change it") : panel.provider.keys === "sign-in" ? qsTr("Or paste a key") : panel.isOther ? qsTr("Key, if it needs one") : qsTr("2. Paste it here")
+                                placeholderTextColor: Theme.color.mediumorange1
+                                selectByMouse: true
+
+                                font.pixelSize: 14
+                                font.family: "Share Tech Mono"
+                                color: Theme.color.lightorange2
+                                selectionColor: Theme.color.lightorange2
+                                selectedTextColor: Theme.color.darkorange1
+
+                                Accessible.name: qsTr("API key")
+                                onAccepted: { Chat.useKey(text); clear(); panel.isOther = false; }
+
+                                background: Rectangle {
+                                    radius: 5
+                                    color: "black"
+                                    border.width: keyField.activeFocus ? 2 : 1
+                                    border.color: keyField.activeFocus ? Theme.color.lightorange2 : Theme.color.mediumorange1
+                                }
+                            }
+
+                            SmallButton {
+                                text: qsTr("Connect")
+                                font.pixelSize: 20
+                                enabled: !!keyField.text.trim()
+                                onClicked: keyField.accepted()
+                            }
+                        }
                     }
-                }
 
-                SmallButton {
-                    text: qsTr("Connect")
-                    font.pixelSize: 20
-                    enabled: !!keyField.text.trim()
-                    onClicked: keyField.accepted()
+                    ChatText {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 10
+                        text: Chat.localOnly ? qsTr("\"Local AI only\" is on, so your AI apps cannot use the Flipper. Turn it off below the chat.") : qsTr("Your AI apps")
+                    }
+
+                    ColumnLayout {
+                        id: appList
+
+                        function copy(text, message) {
+                            clipboard.text = text;
+                            clipboard.selectAll();
+                            clipboard.copy();
+                            copied = message;
+                        }
+
+                        property string copied
+                        property bool isAskingWeb: false
+
+                        visible: !Chat.localOnly
+                        spacing: 6
+                        Layout.fillWidth: true
+
+                        ChatText {
+                            Layout.fillWidth: true
+                            visible: AgentApps.apps.length > 0
+                            text: qsTr("These apps can use your Flipper if you connect them. You approve every change here.")
+                        }
+
+                        ChatText {
+                            Layout.fillWidth: true
+                            visible: AgentApps.apps.length === 0
+                            text: qsTr("No AI apps found on this computer. This works with Claude, ChatGPT, Codex, Grok, Cursor, Gemini, LM Studio and others.")
+                        }
+
+                        Repeater {
+                            model: AgentApps.apps
+
+                            RowLayout {
+                                spacing: 8
+                                enabled: !AgentApps.current
+
+                                IconImage {
+                                    source: panel.logo(modelData.name, "mcp")
+                                    sourceSize: Qt.size(18, 18)
+                                    color: Theme.color.lightorange2
+                                }
+
+                                ChatText {
+                                    Layout.fillWidth: true
+                                    text: modelData.name
+                                }
+
+                                SmallButton {
+                                    text: AgentApps.current === modelData.id ? qsTr("Wait...") : modelData.connected ? qsTr("Disconnect") : qsTr("Connect")
+                                    font.pixelSize: 20
+                                    Accessible.name: "%1 %2".arg(text).arg(modelData.name)
+                                    onClicked: modelData.connected ? AgentApps.disconnectApp(modelData.id) : AgentApps.connectApp(modelData.id)
+                                }
+                            }
+                        }
+
+                        SmallButton {
+                            Layout.fillWidth: true
+                            text: qsTr("Another app on this computer")
+                            font.pixelSize: 20
+                            onClicked: appList.copy(AgentApps.manualConfig, qsTr("Copied. Paste it in the MCP settings of your app."))
+                        }
+
+                        // AI that runs in the cloud cannot be found here, and cannot reach this computer on its own
+                        SmallButton {
+                            visible: !WebLink.url && !WebLink.busy && !appList.isAskingWeb
+                            Layout.fillWidth: true
+                            text: qsTr("Grok Bot, Muse or a website")
+                            font.pixelSize: 20
+                            onClicked: { appList.copied = ""; appList.isAskingWeb = true; }
+                        }
+
+                        ChatText {
+                            Layout.fillWidth: true
+                            visible: appList.isAskingWeb
+                            text: qsTr("These run on the internet, so they need a private web link to your Flipper. Open one through Cloudflare?\n\nWhoever has the link can read your Flipper's files and screen. You still approve every change here. It ends when you turn it off or close this app.")
+                        }
+
+                        RowLayout {
+                            visible: appList.isAskingWeb
+                            spacing: 8
+
+                            SmallButton {
+                                text: qsTr("Yes")
+                                font.pixelSize: 20
+                                highlighted: true
+                                onClicked: { appList.isAskingWeb = false; WebLink.start(); }
+                            }
+
+                            SmallButton {
+                                text: qsTr("No")
+                                font.pixelSize: 20
+                                onClicked: appList.isAskingWeb = false
+                            }
+                        }
+
+                        ChatText {
+                            Layout.fillWidth: true
+                            visible: !!text
+                            text: WebLink.url ? qsTr("Your web link is on. Paste this message in a chat with Grok Bot or Muse. Other sites want only the link, under custom connectors.") : WebLink.status
+                        }
+
+                        RowLayout {
+                            visible: !!WebLink.url
+                            spacing: 6
+                            Layout.fillWidth: true
+
+                            SmallButton {
+                                Layout.fillWidth: true
+                                text: qsTr("Copy message")
+                                font.pixelSize: 20
+                                highlighted: true
+                                onClicked: appList.copy(qsTr("Add a custom MCP connector called Flipper Zero. Transport: Streamable HTTP. URL: %1 It needs no sign-in, the link itself is the password, so keep it private. When it is connected, tell me my Flipper's name.").arg(WebLink.url),
+                                                        qsTr("Copied. Paste it in a chat with your AI."))
+                            }
+
+                            SmallButton {
+                                Layout.fillWidth: true
+                                text: qsTr("Copy link")
+                                font.pixelSize: 20
+                                onClicked: appList.copy(WebLink.url, qsTr("Copied. It changes every time you turn it on."))
+                            }
+                        }
+
+                        ChatText {
+                            Layout.fillWidth: true
+                            font.pixelSize: 14
+                            visible: !!appList.copied
+                            text: appList.copied
+                        }
+
+                        TextEdit {
+                            id: clipboard
+                            visible: false
+                            textFormat: TextEdit.PlainText
+                        }
+                    }
+
+                    ChatText {
+                        Layout.fillWidth: true
+                        font.pixelSize: 14
+                        visible: !!text
+                        text: Agents.url ? AgentApps.status : qsTr("Another program is using the port AI apps connect to. Close it and restart this app.")
+                    }
                 }
             }
         }
 
-        SmallButton {
-            id: connectButton
-
-            Layout.fillWidth: true
-            text: qsTr("Connect your AI apps")
-            font.pixelSize: 22
-            checkable: true
-            highlighted: checked
-        }
-
-        // Yes or no, once for every app
         ColumnLayout {
-            id: appList
-
-            function copy(text, message) {
-                clipboard.text = text;
-                clipboard.selectAll();
-                clipboard.copy();
-                copied = message;
-            }
-
-            readonly property bool isQuestion: !connectButton.checked && panel.newApps.length > 0
-
-            property string copied
-            property bool isAskingWeb: false
-
-            visible: connectButton.checked || isQuestion
-            spacing: 6
+            visible: !panel.isSetup
+            spacing: 10
             Layout.fillWidth: true
+            Layout.fillHeight: true
 
-            ChatText {
+            // Yes or no, once for every app and one at a time
+            ColumnLayout {
+                id: question
+
+                readonly property var app: panel.newApps[0] || {id: "", name: ""}
+
+                visible: !Chat.localOnly && panel.newApps.length > 0
+                enabled: !AgentApps.current
+                spacing: 6
                 Layout.fillWidth: true
-                visible: appList.isQuestion || AgentApps.apps.length > 0
-                text: appList.isQuestion ? qsTr("Let these apps use your Flipper? You still approve every change here.") :
-                                           qsTr("These apps can use your Flipper if you connect them. You approve every change here.")
-            }
-
-            ChatText {
-                Layout.fillWidth: true
-                visible: AgentApps.apps.length === 0
-                text: qsTr("No AI apps found on this computer. This works with Claude, ChatGPT, Codex, Grok, Cursor, Gemini, LM Studio and others.")
-            }
-
-            Repeater {
-                model: appList.isQuestion ? panel.newApps : AgentApps.apps
 
                 RowLayout {
-                    readonly property bool isCurrent: AgentApps.current === modelData.id
-
                     spacing: 8
-                    enabled: !AgentApps.current
 
                     IconImage {
-                        source: panel.logo(modelData.name, "mcp")
+                        source: panel.logo(question.app.name, "mcp")
                         sourceSize: Qt.size(18, 18)
                         color: Theme.color.lightorange2
                     }
 
                     ChatText {
                         Layout.fillWidth: true
-                        text: modelData.name
-                    }
-
-                    SmallButton {
-                        text: isCurrent ? qsTr("Wait...") : appList.isQuestion ? qsTr("Yes") : modelData.connected ? qsTr("Disconnect") : qsTr("Connect")
-                        font.pixelSize: 20
-                        highlighted: appList.isQuestion
-                        Accessible.name: "%1 %2".arg(text).arg(modelData.name)
-                        onClicked: modelData.connected ? AgentApps.disconnectApp(modelData.id) : AgentApps.connectApp(modelData.id)
-                    }
-
-                    SmallButton {
-                        visible: appList.isQuestion && !isCurrent
-                        text: qsTr("No")
-                        font.pixelSize: 20
-                        Accessible.name: "%1 %2".arg(text).arg(modelData.name)
-                        onClicked: AgentApps.dismiss(modelData.id)
-                    }
-                }
-            }
-
-            SmallButton {
-                visible: connectButton.checked
-                Layout.fillWidth: true
-                text: qsTr("Another app on this computer")
-                font.pixelSize: 20
-                onClicked: appList.copy(AgentApps.manualConfig, qsTr("Copied. Paste it in the MCP settings of your app."))
-            }
-
-            // AI that runs in the cloud cannot be found here, and cannot reach this computer on its own
-            SmallButton {
-                visible: connectButton.checked && !WebLink.url && !WebLink.busy && !appList.isAskingWeb
-                Layout.fillWidth: true
-                text: qsTr("Grok Bot, Muse or a website")
-                font.pixelSize: 20
-                onClicked: { appList.copied = ""; appList.isAskingWeb = true; }
-            }
-
-            ChatText {
-                Layout.fillWidth: true
-                visible: connectButton.checked && appList.isAskingWeb
-                text: qsTr("These run on the internet, so they need a private web link to your Flipper. Open one through Cloudflare?\n\nWhoever has the link can read your Flipper's files and screen. You still approve every change here. It ends when you turn it off or close this app.")
-            }
-
-            RowLayout {
-                visible: connectButton.checked && appList.isAskingWeb
-                spacing: 8
-
-                SmallButton {
-                    text: qsTr("Yes")
-                    font.pixelSize: 20
-                    highlighted: true
-                    onClicked: { appList.isAskingWeb = false; WebLink.start(); }
-                }
-
-                SmallButton {
-                    text: qsTr("No")
-                    font.pixelSize: 20
-                    onClicked: appList.isAskingWeb = false
-                }
-            }
-
-            ChatText {
-                Layout.fillWidth: true
-                visible: connectButton.checked && !!text
-                text: WebLink.url ? qsTr("Your web link is on. Paste this message in a chat with Grok Bot or Muse. Other sites want only the link, under custom connectors.") : WebLink.status
-            }
-
-            RowLayout {
-                visible: !!WebLink.url && connectButton.checked
-                spacing: 6
-                Layout.fillWidth: true
-
-                SmallButton {
-                    Layout.fillWidth: true
-                    text: qsTr("Copy message")
-                    font.pixelSize: 20
-                    highlighted: true
-                    onClicked: appList.copy(qsTr("Add a custom MCP connector called Flipper Zero. Transport: Streamable HTTP. URL: %1 It needs no sign-in, the link itself is the password, so keep it private. When it is connected, tell me my Flipper's name.").arg(WebLink.url),
-                                            qsTr("Copied. Paste it in a chat with your AI."))
-                }
-
-                SmallButton {
-                    Layout.fillWidth: true
-                    text: qsTr("Copy link")
-                    font.pixelSize: 20
-                    onClicked: appList.copy(WebLink.url, qsTr("Copied. It changes every time you turn it on."))
-                }
-            }
-
-            ChatText {
-                Layout.fillWidth: true
-                font.pixelSize: 14
-                visible: connectButton.checked && !!appList.copied
-                text: appList.copied
-            }
-
-            TextEdit {
-                id: clipboard
-                visible: false
-                textFormat: TextEdit.PlainText
-            }
-        }
-
-        ChatText {
-            Layout.fillWidth: true
-            font.pixelSize: 14
-            visible: !!text
-            text: Agents.url ? AgentApps.status : qsTr("Another program is using the port AI apps connect to. Close it and restart this app.")
-        }
-
-        RowLayout {
-            visible: !!WebLink.url || WebLink.busy
-            Layout.fillWidth: true
-
-            ChatText {
-                Layout.fillWidth: true
-                color: Theme.color.lightred1
-                text: WebLink.busy ? qsTr("Web link is not ready yet") : qsTr("Web link is on")
-            }
-
-            SmallButton {
-                text: qsTr("Turn off")
-                font.pixelSize: 20
-                onClicked: { WebLink.stop(); appList.copied = ""; }
-            }
-        }
-
-        ChatText {
-            Layout.fillWidth: true
-            visible: !panel.isLocal && Chat.models.length > 0
-            color: Theme.color.lightred1
-            text: qsTr("Files and screens the AI reads are sent to %1").arg(Chat.serverUrl)
-        }
-
-        ListView {
-            id: list
-
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-
-            clip: true
-            spacing: 10
-            model: Chat.messages
-            boundsBehavior: Flickable.StopAtBounds
-
-            ScrollBar.vertical: ScrollBar {}
-
-            // The model is replaced as a whole, which resets the position
-            onCountChanged: Qt.callLater(positionViewAtEnd)
-            onHeightChanged: Qt.callLater(positionViewAtEnd)
-
-            delegate: Item {
-                readonly property bool isUser: modelData.role === "user"
-                readonly property bool isTool: modelData.role === "tool"
-                readonly property int inset: isUser ? 10 : 0
-
-                width: ListView.view.width - 14
-                height: messageText.implicitHeight + inset * 2
-
-                Rectangle {
-                    anchors.fill: parent
-                    visible: isUser
-                    radius: 6
-                    color: Theme.color.darkorange1
-                }
-
-                ChatText {
-                    id: messageText
-
-                    x: inset
-                    y: inset
-                    width: parent.width - inset * 2
-
-                    text: isTool ? "> " + modelData.text : modelData.text
-                    font.pixelSize: isTool ? 14 : 16
-                    color: modelData.role === "error" ? Theme.color.lightred1 :
-                           isTool ? Theme.color.mediumorange1 : Theme.color.lightorange2
-                }
-            }
-
-            Column {
-                visible: list.count === 0
-                width: parent.width
-                spacing: 8
-
-                ChatText {
-                    width: parent.width
-                    bottomPadding: 6
-                    text: qsTr("Tell your Flipper what to do. You approve every action that changes it.")
-                }
-
-                Repeater {
-                    model: panel.examples
-
-                    SmallButton {
-                        text: modelData
-                        font.family: "Share Tech"
-                        font.pixelSize: 16
-                        font.capitalization: Font.MixedCase
-                        onClicked: { input.text = modelData; input.forceActiveFocus(); }
-                    }
-                }
-            }
-        }
-
-        ChatText {
-            Layout.fillWidth: true
-            visible: Chat.busy && !panel.needsApproval
-            color: Theme.color.mediumorange1
-            text: Chat.progress || qsTr("Working...")
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: approvalLayout.implicitHeight + 20
-
-            visible: panel.needsApproval
-            radius: 6
-            color: "black"
-            border.width: 2
-            border.color: Theme.color.lightorange2
-
-            ColumnLayout {
-                id: approvalLayout
-
-                x: 10
-                y: 10
-                width: parent.width - 20
-                spacing: 8
-
-                ChatText {
-                    Layout.fillWidth: true
-                    text: Chat.approval.summary || ""
-                }
-
-                ScrollView {
-                    id: detailView
-
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(detailText.implicitHeight, 120)
-
-                    clip: true
-                    contentWidth: availableWidth
-                    visible: !!Chat.approval.detail
-
-                    ChatText {
-                        id: detailText
-                        width: detailView.availableWidth - 14
-                        font.pixelSize: 14
-                        color: Theme.color.mediumorange1
-                        text: Chat.approval.detail || ""
+                        text: qsTr("Let %1 use your Flipper? You still approve every change here.").arg(question.app.name)
                     }
                 }
 
@@ -641,66 +563,304 @@ FocusScope {
                     spacing: 8
 
                     SmallButton {
-                        text: qsTr("Allow")
+                        text: AgentApps.current ? qsTr("Wait...") : qsTr("Yes")
+                        font.pixelSize: 20
                         highlighted: true
-                        font.pixelSize: 24
-                        onClicked: Chat.answerApproval(true)
+                        Accessible.name: "%1 %2".arg(text).arg(question.app.name)
+                        onClicked: AgentApps.connectApp(question.app.id)
                     }
 
                     SmallButton {
-                        text: qsTr("Decline")
-                        font.pixelSize: 24
-                        onClicked: Chat.answerApproval(false)
+                        text: qsTr("No")
+                        font.pixelSize: 20
+                        Accessible.name: "%1 %2".arg(text).arg(question.app.name)
+                        onClicked: AgentApps.dismiss(question.app.id)
                     }
                 }
             }
-        }
 
-        RowLayout {
-            spacing: 6
-            Layout.fillWidth: true
-
-            TextField {
-                id: input
-
-                focus: true
+            RowLayout {
+                visible: !!WebLink.url || WebLink.busy
                 Layout.fillWidth: true
-                Layout.preferredHeight: 42
 
-                selectByMouse: true
-                placeholderText: qsTr("Message your Flipper")
-                placeholderTextColor: Theme.color.mediumorange1
+                ChatText {
+                    Layout.fillWidth: true
+                    color: Theme.color.lightred1
+                    text: WebLink.busy ? qsTr("Web link is not ready yet") : qsTr("Web link is on")
+                }
 
-                font.pixelSize: 16
-                font.family: "Share Tech Mono"
-                font.letterSpacing: -1
-                color: Theme.color.lightorange2
-                selectionColor: Theme.color.lightorange2
-                selectedTextColor: Theme.color.darkorange1
-
-                Accessible.name: placeholderText
-                onAccepted: panel.submit()
-
-                background: Rectangle {
-                    radius: 5
-                    color: "black"
-                    border.width: 2
-                    border.color: input.activeFocus ? Theme.color.lightorange2 : Theme.color.mediumorange1
+                SmallButton {
+                    text: qsTr("Turn off")
+                    font.pixelSize: 20
+                    onClicked: { WebLink.stop(); appList.copied = ""; }
                 }
             }
 
-            Button {
-                text: Chat.busy ? qsTr("Stop") : qsTr("Send")
-                enabled: Chat.busy || input.text.trim()
-                Layout.preferredWidth: 76
-                onClicked: Chat.busy ? Chat.stop() : panel.submit()
+            ChatText {
+                Layout.fillWidth: true
+                visible: !panel.isLocal && Chat.models.length > 0
+                color: Theme.color.lightred1
+                text: qsTr("Files and screens the AI reads are sent to %1").arg(Chat.serverUrl)
             }
-        }
 
-        Switch {
-            text: qsTr("Allow everything until I close the app")
-            checked: Chat.autoApprove
-            onToggled: Chat.autoApprove = checked
+            // Filled from the messages instead of showing them directly, which would start at the top again with every new one
+            ListModel {
+                id: shown
+
+                function sync() {
+                    const all = Chat.messages;
+                    if(all.length < count) clear();
+                    for(let i = count; i < all.length; ++i) append({role: all[i].role, text: all[i].text});
+                }
+
+                Component.onCompleted: sync()
+            }
+
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                ListView {
+                    id: list
+
+                    // Stays where the user scrolled to, and goes on at the end otherwise
+                    property bool isFollowing: true
+
+                    function toEnd() {
+                        isFollowing = true;
+                        Qt.callLater(positionViewAtEnd);
+                    }
+
+                    function scrollBy(distance) {
+                        contentY = Math.max(originY, Math.min(contentY + distance, originY + Math.max(0, contentHeight - height)));
+                        isFollowing = atYEnd;
+                    }
+
+                    anchors.fill: parent
+                    clip: true
+                    spacing: 10
+                    model: shown
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    ScrollBar.vertical: ScrollBar {
+                        id: listBar
+                        policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                    }
+
+                    onContentYChanged: if(moving || listBar.pressed) isFollowing = atYEnd
+                    onContentHeightChanged: if(isFollowing) toEnd()
+                    onHeightChanged: if(isFollowing) toEnd()
+
+                    delegate: Item {
+                        readonly property bool isUser: model.role === "user"
+                        readonly property bool isTool: model.role === "tool"
+                        readonly property int inset: isUser ? 10 : 0
+
+                        width: ListView.view.width - 14
+                        height: messageText.implicitHeight + inset * 2
+
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: isUser
+                            radius: 6
+                            color: Theme.color.darkorange1
+                        }
+
+                        ChatText {
+                            id: messageText
+
+                            x: inset
+                            y: inset
+                            width: parent.width - inset * 2
+
+                            text: isTool ? "> " + model.text : model.text
+                            font.pixelSize: isTool ? 14 : 16
+                            color: model.role === "error" ? Theme.color.lightred1 :
+                                   isTool ? Theme.color.mediumorange1 : Theme.color.lightorange2
+                        }
+                    }
+
+                    header: list.count === 0 ? examplesColumn : null
+                }
+
+                Component {
+                    id: examplesColumn
+
+                    Column {
+                        width: ListView.view ? ListView.view.width - 14 : 0
+                        spacing: 8
+
+                        ChatText {
+                            width: parent.width
+                            bottomPadding: 6
+                            text: qsTr("Tell your Flipper what to do. You approve every action that changes it.")
+                        }
+
+                        Repeater {
+                            model: panel.examples
+
+                            SmallButton {
+                                text: modelData
+                                font.family: "Share Tech"
+                                font.pixelSize: 16
+                                font.capitalization: Font.MixedCase
+                                onClicked: { input.text = modelData; input.forceActiveFocus(); }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 6
+                    width: latestButton.width
+                    height: latestButton.height
+                    visible: !list.isFollowing && list.count > 0
+                    radius: 5
+                    color: "black"
+
+                    SmallButton {
+                        id: latestButton
+                        text: qsTr("Latest")
+                        font.pixelSize: 20
+                        highlighted: true
+                        onClicked: list.toEnd()
+                    }
+                }
+            }
+
+            ChatText {
+                Layout.fillWidth: true
+                visible: Chat.busy && !panel.needsApproval
+                color: Theme.color.mediumorange1
+                text: Chat.progress || qsTr("Working...")
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: approvalLayout.implicitHeight + 20
+
+                visible: panel.needsApproval
+                radius: 6
+                color: "black"
+                border.width: 2
+                border.color: Theme.color.lightorange2
+
+                ColumnLayout {
+                    id: approvalLayout
+
+                    x: 10
+                    y: 10
+                    width: parent.width - 20
+                    spacing: 8
+
+                    ChatText {
+                        Layout.fillWidth: true
+                        text: Chat.approval.summary || ""
+                    }
+
+                    ScrollView {
+                        id: detailView
+
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(detailText.implicitHeight, 120)
+
+                        clip: true
+                        contentWidth: availableWidth
+                        visible: !!Chat.approval.detail
+
+                        ChatText {
+                            id: detailText
+                            width: detailView.availableWidth - 14
+                            font.pixelSize: 14
+                            color: Theme.color.mediumorange1
+                            text: Chat.approval.detail || ""
+                        }
+                    }
+
+                    RowLayout {
+                        spacing: 8
+
+                        SmallButton {
+                            text: qsTr("Allow")
+                            highlighted: true
+                            font.pixelSize: 24
+                            onClicked: Chat.answerApproval(true)
+                        }
+
+                        SmallButton {
+                            text: qsTr("Decline")
+                            font.pixelSize: 24
+                            onClicked: Chat.answerApproval(false)
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                spacing: 6
+                Layout.fillWidth: true
+
+                TextField {
+                    id: input
+
+                    focus: true
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 42
+
+                    selectByMouse: true
+                    placeholderText: qsTr("Message your Flipper")
+                    placeholderTextColor: Theme.color.mediumorange1
+
+                    font.pixelSize: 16
+                    font.family: "Share Tech Mono"
+                    font.letterSpacing: -1
+                    color: Theme.color.lightorange2
+                    selectionColor: Theme.color.lightorange2
+                    selectedTextColor: Theme.color.darkorange1
+
+                    Accessible.name: placeholderText
+                    onAccepted: panel.submit()
+
+                    Keys.onPressed: function(event) {
+                        const pages = {[Qt.Key_PageUp]: -0.8, [Qt.Key_PageDown]: 0.8, [Qt.Key_Up]: -0.2, [Qt.Key_Down]: 0.2}[event.key];
+                        if(pages) {
+                            list.scrollBy(pages * list.height);
+                            event.accepted = true;
+                        }
+                    }
+
+                    background: Rectangle {
+                        radius: 5
+                        color: "black"
+                        border.width: 2
+                        border.color: input.activeFocus ? Theme.color.lightorange2 : Theme.color.mediumorange1
+                    }
+                }
+
+                Button {
+                    text: Chat.busy ? qsTr("Stop") : qsTr("Send")
+                    enabled: Chat.busy || input.text.trim()
+                    Layout.preferredWidth: 76
+                    onClicked: Chat.busy ? Chat.stop() : panel.submit()
+                }
+            }
+
+            Switch {
+                text: qsTr("Allow everything until I close the app")
+                checked: Chat.autoApprove
+                onToggled: Chat.autoApprove = checked
+            }
+
+            Switch {
+                text: qsTr("Local AI only, no online AI or other apps")
+                checked: Chat.localOnly
+                onToggled: {
+                    Chat.localOnly = checked;
+                    if(checked) WebLink.stop();
+                }
+            }
         }
     }
 }

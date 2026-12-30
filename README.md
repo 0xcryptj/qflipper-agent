@@ -6,7 +6,7 @@ Plug it in, say what you want, and an AI does it on the device over USB: finding
 
 [**Install with your AI**](#let-your-ai-do-it) · [**Download**](#or-download-it) · [What it can do](#what-it-can-do) · [Connect an AI](#connect-an-ai) · [Build it](#build)
 
-![qFlipper Agent with a connected Flipper Zero and Claude in control](screenshot.png)
+![qFlipper Agent: a local AI opens the Infrared app on a connected Flipper Zero and reads its menu](screenshot.png)
 
 > "Find TV remotes on GitHub and put them on my Flipper."
 >
@@ -174,7 +174,7 @@ Every version is built, installed and started automatically on all three systems
 
 Pick whichever suits you. No config files, no terminal.
 
-![Choosing an AI, adding a key, and connecting the AI apps on this computer](docs/setup.png)
+![Choosing an AI, and connecting the AI apps on this computer](docs/setup.png)
 
 ### Use an AI app you already have
 
@@ -203,6 +203,7 @@ These run in the cloud and cannot reach your computer. The app can open a privat
 - The AI cannot touch the Flipper's own firmware.
 - Apps, ESP32 firmware and helper programs are checked against their publisher's checksums.
 - Keys are encrypted for your account on Windows, and readable only by you elsewhere.
+- **Local AI only**: one switch below the chat locks out every online AI and connected app, so only the model on your computer can use the Flipper.
 - With a local AI, your files and screen stay on your computer. With a hosted one, whatever it reads goes to that provider.
 - The web link is off until you turn it on, changes every time, and ends with the app. Whoever has it can read the Flipper's files and screen.
 

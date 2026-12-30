@@ -47,7 +47,7 @@ It is done when it prints that the AI app is connected. Running it again updates
 
 ## If something goes wrong
 
-- **The AI app was not found.** `qFlipperAgent --connect-agent` lists the IDs it finds on this computer. It can also be connected in the app: SETUP, then CONNECT YOUR AI APPS.
+- **The AI app was not found.** `qFlipperAgent --connect-agent` lists the IDs it finds on this computer. It can also be connected in the app: SETUP, then Your AI apps.
 - **Linux does not see the Flipper.** Ask the user to run `~/.local/bin/qFlipperAgent rules install` in a terminal and to plug the Flipper in again.
 - **Linux says something about FUSE.** Install the distribution's `fuse3` package.
 - **The Flipper is not connected.** Try another USB cable, as some only charge.

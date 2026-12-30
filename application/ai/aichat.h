@@ -37,6 +37,8 @@ class AiChat : public QObject
     // {summary, detail} while waiting for the user, empty otherwise
     Q_PROPERTY(QVariantMap approval READ approval NOTIFY approvalChanged)
     Q_PROPERTY(bool autoApprove READ autoApprove WRITE setAutoApprove NOTIFY autoApproveChanged)
+    // Only a model on this computer may use the Flipper: no hosted ones and no outside agents
+    Q_PROPERTY(bool localOnly READ localOnly WRITE setLocalOnly NOTIFY localOnlyChanged)
     Q_PROPERTY(QString serverUrl READ serverUrl WRITE setServerUrl NOTIFY serverUrlChanged)
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY modelChanged)
     Q_PROPERTY(QStringList models READ models NOTIFY modelsChanged)
@@ -58,6 +60,9 @@ public:
 
     bool autoApprove() const;
     void setAutoApprove(bool set);
+
+    bool localOnly() const;
+    void setLocalOnly(bool set);
 
     const QString serverUrl() const;
     void setServerUrl(const QString &url);
@@ -100,6 +105,7 @@ signals:
     void progressChanged();
     void approvalChanged();
     void autoApproveChanged();
+    void localOnlyChanged();
     void serverUrlChanged();
     void modelChanged();
     void modelsChanged();
@@ -170,5 +176,6 @@ private:
     bool m_busy;
     bool m_awaitingApproval;
     bool m_autoApprove;
+    bool m_localOnly;
     bool m_screenRequested;
 };

@@ -60,6 +60,10 @@ cd /d "%PROJECT_DIR%"
 "%NSIS%" /V2 /DNAME=%TARGET% /DARCH_BITS=%ARCH_BITS% %SIGN_FLAG% installer_windows.nsi || goto error
 if defined SIGNING_TOOL call "%SIGNING_TOOL%" "%BUILD_DIR%\%TARGET%Setup-%ARCH_BITS%bit.exe" || goto error
 
+rem For the install script
+cd /d "%BUILD_DIR%"
+powershell -NoProfile -Command "$f = '%TARGET%Setup-%ARCH_BITS%bit.exe'; $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes((Resolve-Path $f)))) -replace '-'; [IO.File]::WriteAllText((Join-Path $pwd ($f + '.sha256')), $h.ToLower() + ' *' + $f + [char]10)" || goto error
+
 echo The installer is %BUILD_DIR%\%TARGET%Setup-%ARCH_BITS%bit.exe
 exit /b 0
 
