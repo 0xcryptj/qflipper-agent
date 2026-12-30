@@ -13,7 +13,7 @@ fail() { say "Error: $*" >&2; exit 1; }
 main() {
     case "$(uname -s)-$(uname -m)" in
         Linux-x86_64) FILE=qFlipperAgent-x86_64.AppImage ;;
-        Darwin-*) fail "the Mac version is not ready yet, see https://github.com/0xcryptj/qflipper-agent#build" ;;
+        Darwin-*) FILE=qFlipperAgent.dmg ;;
         *) fail "there is no ready-made build for $(uname -s) $(uname -m)" ;;
     esac
 

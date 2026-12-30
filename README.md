@@ -31,7 +31,7 @@ Live device stats sit next to it all, fastfetch style: battery, memory, uptime, 
 
 ### Let your AI do it
 
-Open your AI app, copy its box and paste it in. It installs qFlipper Agent and connects itself, on Windows and Linux. The Mac version is in preparation.
+Open your AI app, copy its box and paste it in. It installs qFlipper Agent and connects itself, on Windows, macOS or Linux.
 
 <details open>
 <summary><b>Claude Code</b></summary>
@@ -150,7 +150,7 @@ What it follows is in [INSTALL.md](INSTALL.md), so you can read it first.
 irm https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/install.ps1 | iex
 ```
 
-**Linux**, in a terminal:
+**macOS and Linux**, in a terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/install.sh | sh
@@ -163,12 +163,12 @@ Run it again to update. To connect an AI app in the same go, add its [ID](INSTAL
 | System | File | First start |
 | --- | --- | --- |
 | Windows 10 and 11, 64-bit | [qFlipperAgentSetup-64bit.exe](../../releases/latest/download/qFlipperAgentSetup-64bit.exe) | If Windows shows "Windows protected your PC": **More info**, **Run anyway** |
-| macOS | In preparation | [Build it](#build) until then |
+| macOS 11 or newer, Apple silicon and Intel | [qFlipperAgent.dmg](../../releases/latest/download/qFlipperAgent.dmg) | Drag it to Applications and open it. If macOS blocks it: **System Settings**, **Privacy & Security**, **Open Anyway** |
 | Linux, x86-64 | [qFlipperAgent-x86_64.AppImage](../../releases/latest/download/qFlipperAgent-x86_64.AppImage) | `chmod +x` it, then run it once with `rules install` so it can reach the Flipper |
 
-The files are not signed with a paid developer account, which is why Windows asks. The commands above check the download against its checksum instead. It installs next to the official qFlipper and leaves that alone.
+The files are not signed with a paid developer account, which is why Windows and macOS ask. The commands above check the download against its checksum instead. It installs next to the official qFlipper and leaves that alone.
 
-The Linux version is tested on fresh Debian 12, Ubuntu 24.04 and Fedora systems, without a Flipper. With a real Flipper it has been used on Windows 10 so far, so reports from Linux are very welcome.
+Every version is built, installed and started automatically on all three systems. With a real Flipper it has been used on Windows 10 so far, so reports from Mac and Linux are very welcome.
 
 ## Connect an AI
 
@@ -235,7 +235,7 @@ make qmake_all && make && make install
 
 **macOS**: Xcode, Qt 6.5.3 with Qt 5 Compatibility and Serial Port, and [dmgbuild](https://pypi.org/project/dmgbuild/), then `./build_mac.sh`. The result is `build_mac/qFlipperAgent.dmg`, for Apple silicon and Intel.
 
-This script has not been run yet. `smoke_test.py` checks an installed copy on any system.
+[build.yml](.github/workflows/build.yml) does all of this on GitHub, and `smoke_test.py` checks an installed copy.
 
 ## Work on it
 

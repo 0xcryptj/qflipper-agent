@@ -1,0 +1,99 @@
+name: Build
+
+# Every push is built, installed and started. A version tag also puts the files on its release.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  # The install scripts take the files from here instead of from the latest release
+  QFLIPPER_AGENT_RELEASE: http://127.0.0.1:8000
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: true, fetch-depth: 0}
+      - run: docker build -t qflipper-build docker
+      - run: docker run --rm -v "$PWD:/project" qflipper-build
+      - name: Install and start it
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libegl1 libopengl0
+          (cd build && python3 -m http.server 8000 >/dev/null 2>&1 &) ; sleep 2
+          mkdir -p ~/.cursor
+          sh install.sh cursor
+          grep -q '"flipper"' ~/.cursor/mcp.json
+          test -f /etc/udev/rules.d/42-flipperzero.rules
+          xvfb-run -a python3 smoke_test.py ~/.local/bin/qFlipperAgent
+      - uses: actions/upload-artifact@v4
+        with: {name: linux, path: "build/*.AppImage*", if-no-files-found: error}
+      - if: github.ref_type == 'tag'
+        run: gh release upload "$GITHUB_REF_NAME" build/*.AppImage* --clobber
+
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: true, fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: |
+          pip install aqtinstall==3.3.0 dmgbuild==1.6.5
+          python -m aqt install-qt mac desktop 6.5.3 clang_64 -m qt5compat qtserialport -O "$HOME/Qt"
+          echo "$HOME/Qt/6.5.3/macos/bin" >> "$GITHUB_PATH"
+      - run: ./build_mac.sh
+      - name: Install and start it
+        run: |
+          (cd build_mac && python -m http.server 8000 >/dev/null 2>&1 &) ; sleep 2
+          mkdir -p ~/.cursor
+          # Only what is inside the app may be used
+          mv ~/Qt ~/Qt.away && mv build_mac/deps build_mac/deps.away
+          sh install.sh cursor
+          grep -q '"flipper"' ~/.cursor/mcp.json
+          python smoke_test.py /Applications/qFlipperAgent.app/Contents/MacOS/qFlipperAgent
+          sleep 5; screencapture -x build_mac/screen.png || true
+          pkill qFlipperAgent; sleep 2
+          softwareupdate --install-rosetta --agree-to-license || true
+          arch -x86_64 /Applications/qFlipperAgent.app/Contents/MacOS/qFlipperAgent --connect-agent cursor
+      - uses: actions/upload-artifact@v4
+        with: {name: mac, path: "build_mac/*.dmg*\nbuild_mac/screen.png", if-no-files-found: error}
+      - if: github.ref_type == 'tag'
+        run: gh release upload "$GITHUB_REF_NAME" build_mac/*.dmg* --clobber
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: true, fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - shell: pwsh
+        run: |
+          pip install aqtinstall==3.3.0
+          python -m aqt install-qt windows desktop 6.4.2 win64_msvc2019_64 -m qt5compat qtserialport -O C:\Qt
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+      - shell: cmd
+        run: build_windows.bat
+      - name: Install and start it
+        shell: powershell
+        run: |
+          $python = (Get-Command python).Source
+          Start-Process $python '-m http.server 8000' -WorkingDirectory build -WindowStyle Hidden; Start-Sleep 2
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\.cursor" | Out-Null
+          .\install.ps1 cursor
+          if (-not (Select-String -Quiet '"flipper"' "$env:USERPROFILE\.cursor\mcp.json")) { throw 'Not connected' }
+          # There is no graphics card
+          $env:QT_QUICK_BACKEND = 'software'
+          python smoke_test.py "$env:ProgramFiles\qFlipperAgent\qFlipperAgent.exe"
+          if ($LASTEXITCODE) { throw 'Does not start' }
+      - uses: actions/upload-artifact@v4
+        with: {name: windows, path: "build/*Setup-64bit.exe*", if-no-files-found: error}
+      - if: github.ref_type == 'tag'
+        shell: bash
+        run: gh release upload "$GITHUB_REF_NAME" build/*Setup-64bit.exe* --clobber

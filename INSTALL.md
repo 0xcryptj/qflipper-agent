@@ -31,15 +31,13 @@ Say first what will happen: it downloads the app from this repository's latest r
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/install.ps1))) claude-code
 ```
 
-**Linux on x86-64**. The user is asked once for an administrator password, for the USB rules:
+**macOS 11 or newer, and Linux on x86-64**. On Linux, the user is asked once for an administrator password, for the USB rules:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/install.sh | sh -s -- claude-code
 ```
 
 It is done when it prints that the AI app is connected. Running it again updates the app. Never ask for the user's password yourself. If your sandbox blocks the command, ask the user to run it in their own terminal.
-
-**macOS**: there is no ready-made app yet. Tell the user, and offer to build it with the [README](README.md#build).
 
 ## 3. Finish
 
