@@ -1,31 +1,36 @@
 #!/bin/bash
+# Builds build/qFlipperAgent-x86_64.AppImage, in the container from docker/Dockerfile:
+#   docker build -t qflipper-build docker && docker run --rm -v "$PWD:/project" qflipper-build
 
-set -euxo pipefail;
+set -euxo pipefail
 
 TARGET="qFlipperAgent"
-BUILDDIR="build"
-APPDIR_PREFIX="$PWD/$BUILDDIR/AppDir/usr"
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+BUILD_DIR="${BUILD_DIR:-$PROJECT_DIR/build}"
+APP_DIR="$BUILD_DIR/AppDir"
 
-LIBSSL1_OVERRIDE="$(ldconfig -p | grep x86-64 | grep -oP '/[^\s]+/libssl.so.1.1' | head -n1)"
+rm -rf "$APP_DIR"
+mkdir -p "$BUILD_DIR" && cd "$BUILD_DIR"
 
-LIBWAYLAND_EXCLUDE="libwayland*"
-LIBXCB_EXCLUDE="libxcb*"
-LIBXKB_EXCLUDE="libxkb*"
-LIBX11_EXCLUDE="libX*"
-
-export OUTPUT="$TARGET-x86_64.AppImage"
-
-mkdir -p "$BUILDDIR" && cd "$BUILDDIR"
-
-qmake "../qFlipper.pro" -spec linux-g++ "CONFIG+=release qtquickcompiler" PREFIX="$APPDIR_PREFIX"
+qmake "$PROJECT_DIR/qFlipper.pro" -spec linux-g++ "CONFIG+=release qtquickcompiler" PREFIX="$APP_DIR/usr"
 make qmake_all
+# make does not notice a new version number
+find application cli -name "*.o" -delete
 make -j"$(nproc)"
 make install
 
-linuxdeploy --appdir=AppDir -o appimage \
-    --custom-apprun="../installer-assets/appimage/AppRun" \
-    --library="$LIBSSL1_OVERRIDE" \
-    --exclude-library="$LIBWAYLAND_EXCLUDE" \
-    --exclude-library="$LIBXCB_EXCLUDE" \
-    --exclude-library="$LIBXKB_EXCLUDE" \
-    --exclude-library="$LIBX11_EXCLUDE"
+# linuxdeploy expects every system to have libusb, which is not so. Qt loads OpenSSL by name, which it does not notice.
+LIB_DIR="/usr/lib/x86_64-linux-gnu"
+
+export QML_SOURCES_PATHS="$PROJECT_DIR/application"
+export EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so;libqoffscreen.so"
+export EXTRA_QT_MODULES="svg;waylandclient"
+export LDAI_OUTPUT="$BUILD_DIR/$TARGET-x86_64.AppImage"
+
+linuxdeploy-x86_64.AppImage --appdir="$APP_DIR" --plugin=qt --output=appimage \
+    --custom-apprun="$PROJECT_DIR/installer-assets/appimage/AppRun" \
+    --library="$LIB_DIR/libusb-1.0.so.0" \
+    --library="$LIB_DIR/libssl.so.1.1" \
+    --library="$LIB_DIR/libcrypto.so.1.1"
+
+(cd "$BUILD_DIR" && sha256sum "$TARGET-x86_64.AppImage" > "$TARGET-x86_64.AppImage.sha256")

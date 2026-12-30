@@ -1,0 +1,4 @@
+# These run on Linux and macOS, also when they come from a Windows checkout
+*.sh eol=lf
+AppRun eol=lf
+Dockerfile eol=lf

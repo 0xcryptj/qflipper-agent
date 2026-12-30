@@ -33,6 +33,7 @@ McpServer::McpServer(AiChat *chat, QObject *parent):
         QRandomGenerator::system()->fillRange(random);
         m_secret = QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(random), sizeof(random)).toHex());
         m_settings.setValue(SECRET_KEY, m_secret);
+        m_settings.sync(); // The bridge reads it from the file as soon as this listens
     }
 
     connect(&m_server, &QTcpServer::newConnection, this, [=]() {

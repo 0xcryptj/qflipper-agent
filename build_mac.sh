@@ -1,111 +1,67 @@
 #!/bin/bash
+# Builds build_mac/qFlipperAgent.dmg for Apple silicon and Intel.
+# Needs Xcode, qmake from Qt 6.5 or newer (with Qt 5 Compatibility and Serial Port) in PATH, and: pip install dmgbuild
+#   MAC_OS_SIGNING_KEY_ID, MAC_OS_SIGNING_USERNAME, MAC_OS_SIGNING_TEAM_ID, MAC_OS_SIGNING_PASSWORD
+#   sign it with an Apple developer account. Without them macOS asks the user before the first start.
 
-# shellcheck disable=SC2207
+set -euxo pipefail
 
-set -exuo pipefail;
+PROJECT="qFlipperAgent"
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+BUILD_DIR="$PROJECT_DIR/build_mac"
+APP="$BUILD_DIR/$PROJECT.app"
+ARCHS="x86_64 arm64"
+export MACOSX_DEPLOYMENT_TARGET="11.0"
 
-PROJECT="qFlipperAgent";
-BUILD_DIRECTORY="build_mac";
+LIBUSB_VERSION="1.0.27"
+LIBUSB_SHA256="ffaa41d741a8a3bee244ac8e54a72ea05bf2879663c098c82fc5757853441575"
 
-if [ -d ".git" ]; then
-    git submodule update --init;
-fi
+rm -rf "$BUILD_DIR"
+mkdir "$BUILD_DIR" && cd "$BUILD_DIR"
 
-if [[ "$(uname -s)" != "Darwin" ]]; then
-    echo "This script needs to be run under MacOS";
-    exit 1;
-fi
+# Homebrew only has it for the Mac it runs on
+curl -fsSL -o libusb.tar.bz2 "https://github.com/libusb/libusb/releases/download/v$LIBUSB_VERSION/libusb-$LIBUSB_VERSION.tar.bz2"
+echo "$LIBUSB_SHA256  libusb.tar.bz2" | shasum -a 256 -c
+tar -xjf libusb.tar.bz2
+(
+    cd "libusb-$LIBUSB_VERSION"
+    ./configure --prefix="$BUILD_DIR/deps" --disable-static --disable-dependency-tracking \
+        CFLAGS="-O2 -arch x86_64 -arch arm64" LDFLAGS="-arch x86_64 -arch arm64"
+    make "-j$(sysctl -n hw.ncpu)"
+    make install
+)
+export PKG_CONFIG_PATH="$BUILD_DIR/deps/lib/pkgconfig"
 
-if [[ "$(uname -m)" == "arm64" ]]; then
-    eval "$(/opt/homebrew/bin/brew shellenv)";
+qmake "$PROJECT_DIR/qFlipper.pro" -spec macx-clang CONFIG+="release qtquickcompiler" \
+    QMAKE_APPLE_DEVICE_ARCHS="$ARCHS" QMAKE_MACOSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET"
+make qmake_all
+make "-j$(sysctl -n hw.ncpu)"
+make install
+
+# Copies Qt and libusb into the app
+macdeployqt "$APP" -qmldir="$PROJECT_DIR/application" -executable="$APP/Contents/MacOS/$PROJECT-cli" -verbose=1
+
+for FILE in "$APP/Contents/MacOS/"* "$APP/Contents/Frameworks/"*.dylib; do
+    # shellcheck disable=SC2086
+    lipo "$FILE" -verify_arch $ARCHS
+    if otool -L "$FILE" | grep -E "^\s+($BUILD_DIR|/opt/homebrew|/usr/local)"; then
+        echo "$FILE needs a library that is only on this computer"
+        exit 1
+    fi
+done
+
+# Apple silicon runs nothing without a signature, "-" is one without an account
+xattr -cr "$APP"
+if [ -n "${MAC_OS_SIGNING_KEY_ID:-}" ]; then
+    codesign --force --deep --options=runtime --timestamp -s "$MAC_OS_SIGNING_KEY_ID" "$APP"
+    ditto -c -k --keepParent "$APP" "$PROJECT.zip"
+    xcrun notarytool submit --wait --apple-id "$MAC_OS_SIGNING_USERNAME" --team-id "$MAC_OS_SIGNING_TEAM_ID" \
+        --password "$MAC_OS_SIGNING_PASSWORD" "$PROJECT.zip"
+    xcrun stapler staple "$APP"
 else
-    eval "$(/usr/local/Homebrew/bin/brew shellenv)";
+    codesign --force --deep -s - "$APP"
 fi
+codesign --verify --deep --strict "$APP"
 
-if ! brew --version; then
-    echo "Brew isn't installed!";
-    exit 1;
-fi
-
-if ! brew --prefix libusb_universal; then
-    echo "Please install libusb_universal first!";
-    printf "\tbrew install flipperdevices/homebrew-flipper/libusb_universal\n";
-    exit 1;
-fi
-
-if ! brew --prefix qt_universal; then
-    echo "Please install qt_universal first!";
-    printf "\tbrew install flipperdevices/homebrew-flipper/qt_universal\n";
-    exit 1;
-fi
-
-rm -rf "$BUILD_DIRECTORY";
-mkdir "$BUILD_DIRECTORY";
-
-cd "$BUILD_DIRECTORY";
-
-qmake \
-    -spec macx-clang \
-    CONFIG+="release qtquickcompiler" \
-    -o Makefile \
-    ../qFlipper.pro \
-    QMAKE_APPLE_DEVICE_ARCHS="x86_64 arm64" \
-    -early QMAKE_DEFAULT_LIBDIRS="$(xcrun -show-sdk-path)/usr/lib";
-
-make qmake_all;
-make "-j$(sysctl -n hw.ncpu)" > /dev/null 2>&1;
-make install;
-
-# bundle libusb
-mkdir -p "$PROJECT.app/Contents/Frameworks";
-cp "$(brew --prefix libusb_universal)/lib/libusb-1.0.0.dylib" "$PROJECT.app/Contents/Frameworks";
-
-relink_framework()
-{
-    local FILE;
-    local LIB;
-    local REL_PATH;
-    FILE="$1";
-    LIB="$2";
-    REL_PATH="$3";
-    PATHS=( $(otool -L "$FILE" | grep "$LIB" | awk '{print $1}' ) );
-    for CUR in "${PATHS[@]}"; do
-        install_name_tool -change "$CUR" "$REL_PATH" "$FILE";
-    done
-}
-
-relink_framework \
-    "$PROJECT.app/Contents/Frameworks/libusb-1.0.0.dylib" \
-    "libusb-1.0.0.dylib" \
-    "@loader_path/libusb-1.0.0.dylib";
-relink_framework \
-    "$PROJECT.app/Contents/MacOS/$PROJECT" \
-    "libusb-1.0.0.dylib" \
-    "@loader_path/../Frameworks/libusb-1.0.0.dylib";
-relink_framework \
-    "$PROJECT.app/Contents/MacOS/$PROJECT-cli" \
-    "libusb-1.0.0.dylib" \
-    "@loader_path/../Frameworks/libusb-1.0.0.dylib";
-
-# Sign
-if [ -n "${MAC_OS_SIGNING_KEY_ID:-""}" ]; then
-    security default-keychain -s "$MAC_OS_KEYCHAIN_NAME";
-    security unlock-keychain -p "$MAC_OS_KEYCHAIN_PASSWORD" "$MAC_OS_KEYCHAIN_NAME";
-    xattr -cr "$PROJECT.app";
-    codesign --force --options=runtime -s "$MAC_OS_SIGNING_KEY_ID" --deep -v "$PROJECT.app";
-    /usr/bin/ditto -c -k --keepParent "$PROJECT.app" "$PROJECT.zip";
-    xcrun notarytool \
-        submit \
-        --apple-id "$MAC_OS_SIGNING_USERNAME" \
-        --team-id "$MAC_OS_SIGNING_TEAM_ID" \
-        --password "$MAC_OS_SIGNING_PASSWORD" \
-        --wait \
-        "$PROJECT.zip";
-fi
-
-# build DMG
-dmgbuild \
-    -s "../installer-assets/macos/dmgbuild-config.py" \
-    -D "app=$PROJECT.app" \
-    "$PROJECT-$(git describe --tags --abbrev=0)" \
-    "$PROJECT.dmg";
+dmgbuild -s "$PROJECT_DIR/installer-assets/macos/dmgbuild-config.py" -D "app=$PROJECT.app" "qFlipper Agent" "$PROJECT.dmg"
+shasum -a 256 "$PROJECT.dmg" > "$PROJECT.dmg.sha256"

@@ -13,12 +13,24 @@ RULES_DIR=${3:-'/etc/udev/rules.d'}
 TARGET_RULES_FILE="$RULES_DIR/$RULES_FILE_NAME"
 SOURCE_RULES_FILE="$THIS_DIR/usr/lib/udev/rules.d/$RULES_FILE_NAME"
 
-SUDO_MESSAGE='You will now be asked for SUDO password.\n'
-
 check_rules_dir() {
     if ! [ -d "$RULES_DIR" ]; then
         printf "Error: directory \"$RULES_DIR\" does not exist.\n"
         exit 255
+    fi
+}
+
+# In a terminal, or with a window when an AI app runs this
+as_root() {
+    if [ "$(id -u)" = 0 ]; then
+        "$@"
+    elif (: </dev/tty) 2>/dev/null; then
+        printf 'You may be asked for your password.\n'
+        sudo "$@"
+    elif command -v pkexec >/dev/null; then
+        pkexec "$@"
+    else
+        sudo -n "$@"
     fi
 }
 
@@ -30,19 +42,12 @@ install_udev_rules() {
         exit
     fi
 
-    printf "$SUDO_MESSAGE"
-
-    # The danger zone
-    if \
-        sudo -K \
-        && cat "$SOURCE_RULES_FILE" | sudo dd of="$TARGET_RULES_FILE" >/dev/null 2>&1 \
-        && sudo udevadm control --reload-rules \
-        && sudo udevadm trigger
-    # End of danger zone
-    then
+    # Root cannot read inside a running AppImage, so the rules go through the pipe
+    if cat "$SOURCE_RULES_FILE" | as_root sh -c 'cat > "$1" && udevadm control --reload-rules && udevadm trigger' sh "$TARGET_RULES_FILE"; then
         printf "Device rules have been installed successfully. You're good to go!\n"
     else
-        printf "Something went wrong. Device rules may have not been installed correctly.\n"
+        printf 'Device rules could not be installed. Run this in a terminal: "%s" rules install\n' "$APPIMAGE"
+        exit 1
     fi
 }
 
@@ -54,19 +59,11 @@ uninstall_udev_rules() {
         exit
     fi
 
-    printf "$SUDO_MESSAGE"
-
-    # The danger zone
-    if
-        sudo -K \
-        && sudo rm -f "$TARGET_RULES_FILE" \
-        && sudo udevadm control --reload-rules \
-        && sudo udevadm trigger
-    # End of danger zone
-    then
-        printf "Device rules have been uninstalled successfully. Thank you.\n"
+    if as_root sh -c 'rm -f "$1" && udevadm control --reload-rules && udevadm trigger' sh "$TARGET_RULES_FILE"; then
+        printf 'Device rules have been uninstalled successfully. Thank you.\n'
     else
-        printf "Something went wrong. Device rules may have not been uninstalled correctly.\n"
+        printf 'Device rules could not be uninstalled.\n'
+        exit 1
     fi
 }
 
@@ -78,6 +75,8 @@ elif [[ "$1" = 'gui' ]]; then
 elif [[ "$1" = 'mcp' ]]; then
     # Started by an AI app, see application/agentbridge.h
     exec "$THIS_DIR"/usr/bin/qFlipperAgent mcp
+elif [[ "$1" = --* ]]; then
+    exec "$THIS_DIR"/usr/bin/qFlipperAgent "$@"
 elif [[ "$1" = 'cli' ]]; then
     shift 1
     "$THIS_DIR"/usr/bin/qFlipperAgent-cli "$@"

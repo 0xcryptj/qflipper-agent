@@ -32,7 +32,9 @@ public:
     Q_INVOKABLE void disconnectApp(const QString &id);
     Q_INVOKABLE void dismiss(const QString &id);
 
-    // For the uninstaller
+    // For the installers, these wait until it is done
+    const QStringList ids() const;
+    bool connectNow(const QString &id);
     void disconnectAll();
 
 signals:
@@ -53,6 +55,8 @@ private:
 
     const QList<App> installedApps() const;
     void change(const QString &id, bool isAdding);
+    void changeNow(const QString &id, bool isAdding);
+    bool isConnected(const QString &id) const;
     void finish(const App &app, bool isAdding, const QString &error);
     void markAsked(const QString &id);
 

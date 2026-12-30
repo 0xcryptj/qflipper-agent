@@ -199,17 +199,50 @@ void AgentApps::markAsked(const QString &id)
     }
 }
 
+const QStringList AgentApps::ids() const
+{
+    QStringList ids;
+    for(const auto &entry : m_apps) {
+        ids.append(entry.toMap()[QStringLiteral("id")].toString());
+    }
+    return ids;
+}
+
+bool AgentApps::isConnected(const QString &id) const
+{
+    return std::any_of(m_apps.begin(), m_apps.end(), [&](const QVariant &entry) {
+        return entry.toMap()[QStringLiteral("id")] == id && entry.toMap()[QStringLiteral("connected")].toBool();
+    });
+}
+
+bool AgentApps::connectNow(const QString &id)
+{
+    if(!ids().contains(id)) {
+        m_status = tr("%1 was not found on this computer. Found: %2").arg(id, ids().join(QStringLiteral(", ")));
+        return false;
+    }
+
+    markAsked(id);
+    changeNow(id, true);
+    return isConnected(id);
+}
+
 void AgentApps::disconnectAll()
 {
-    for(const auto &entry : qAsConst(m_apps)) {
-        if(entry.toMap()[QStringLiteral("connected")].toBool()) {
-            QEventLoop loop;
-            connect(this, &AgentApps::statusChanged, &loop, &QEventLoop::quit, Qt::QueuedConnection);
-            m_status.clear();
-            change(entry.toMap()[QStringLiteral("id")].toString(), false);
-            loop.exec();
+    const auto all = ids();
+    for(const auto &id : all) {
+        if(isConnected(id)) {
+            changeNow(id, false);
         }
     }
+}
+
+void AgentApps::changeNow(const QString &id, bool isAdding)
+{
+    QEventLoop loop;
+    connect(this, &AgentApps::statusChanged, &loop, &QEventLoop::quit, Qt::QueuedConnection);
+    change(id, isAdding);
+    loop.exec();
 }
 
 void AgentApps::change(const QString &id, bool isAdding)

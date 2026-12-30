@@ -1,5 +1,6 @@
 #include "application.h"
 
+#include <cstdio>
 #include <cstring>
 
 #include <QSettings>
@@ -22,6 +23,13 @@ int main(int argc, char *argv[])
         QCoreApplication app(argc, argv);
         AgentApps().disconnectAll();
         return 0;
+    } else if(argc > 1 && !std::strcmp(argv[1], "--connect-agent")) {
+        // For the install scripts. Without a name it lists what is there.
+        QCoreApplication app(argc, argv);
+        AgentApps apps;
+        const auto isConnected = argc > 2 && apps.connectNow(QString::fromLocal8Bit(argv[2]));
+        std::fprintf(stdout, "%s\n", qPrintable(argc > 2 ? apps.status() : apps.ids().join('\n')));
+        return argc > 2 && !isConnected;
     }
 
 #if QT_VERSION < 0x060000

@@ -4,7 +4,7 @@
 
 Plug it in, say what you want, and an AI does it on the device over USB: finding files, writing scripts, installing apps, flashing ESP32 boards. Use Claude, ChatGPT, Grok, Gemini, or a free AI that runs on your own computer.
 
-[**Download for Windows**](../../releases/latest) · [What it can do](#what-it-can-do) · [Connect an AI](#connect-an-ai) · [Build it](#build)
+[**Install with your AI**](#let-your-ai-do-it) · [**Download**](#or-download-it) · [What it can do](#what-it-can-do) · [Connect an AI](#connect-an-ai) · [Build it](#build)
 
 ![qFlipper Agent with a connected Flipper Zero and Claude in control](screenshot.png)
 
@@ -29,13 +29,146 @@ Live device stats sit next to it all, fastfetch style: battery, memory, uptime, 
 
 ## Install
 
-Windows: get `qFlipperAgentSetup-64bit.exe` from [Releases](../../releases) and click through. It installs next to the official qFlipper and leaves that alone. The installer is not signed, so Windows asks before running it.
+### Let your AI do it
 
-| System | State |
-| --- | --- |
-| Windows 10 and 11, 64-bit | Developed and tested here, on Windows 10 |
-| Linux | Builds and runs, not yet tested with a Flipper. [Build it](#build) |
-| macOS | Not tested yet. [Build it](#build) |
+Open your AI app, copy its box and paste it in. It installs qFlipper Agent and connects itself, on Windows and Linux. The Mac version is in preparation.
+
+<details open>
+<summary><b>Claude Code</b></summary>
+
+```text
+Install qFlipper Agent on this computer and connect it to Claude Code, so you can work on my Flipper Zero.
+Follow https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/INSTALL.md with the ID claude-code.
+Tell me before Windows, macOS or Linux asks me for permission, and what to do when you are done.
+```
+
+</details>
+
+<details>
+<summary><b>ChatGPT / Codex</b></summary>
+
+In the ChatGPT desktop app, use Codex. Allow the command when it asks to run outside its sandbox.
+
+```text
+Install qFlipper Agent on this computer and connect it to ChatGPT and Codex, so you can work on my Flipper Zero.
+Follow https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/INSTALL.md with the ID codex.
+Tell me before Windows, macOS or Linux asks me for permission, and what to do when you are done.
+```
+
+</details>
+
+<details>
+<summary><b>Cursor / Grok Build</b></summary>
+
+Use agent mode.
+
+```text
+Install qFlipper Agent on this computer and connect it to Cursor / Grok Build, so you can work on my Flipper Zero.
+Follow https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/INSTALL.md with the ID cursor.
+Tell me before Windows, macOS or Linux asks me for permission, and what to do when you are done.
+```
+
+</details>
+
+<details>
+<summary><b>Grok Terminal</b></summary>
+
+```text
+Install qFlipper Agent on this computer and connect it to Grok Terminal, so you can work on my Flipper Zero.
+Follow https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/INSTALL.md with the ID grok.
+Tell me before Windows, macOS or Linux asks me for permission, and what to do when you are done.
+```
+
+</details>
+
+<details>
+<summary><b>Gemini CLI</b></summary>
+
+```text
+Install qFlipper Agent on this computer and connect it to Gemini CLI, so you can work on my Flipper Zero.
+Follow https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/INSTALL.md with the ID gemini.
+Tell me before Windows, macOS or Linux asks me for permission, and what to do when you are done.
+```
+
+</details>
+
+<details>
+<summary><b>Antigravity, Windsurf, Devin, Muse Code or VS Code</b></summary>
+
+```text
+Install qFlipper Agent on this computer and connect it to this app, so you can work on my Flipper Zero.
+Follow https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/INSTALL.md with the ID from its table that fits this app.
+Tell me before Windows, macOS or Linux asks me for permission, and what to do when you are done.
+```
+
+</details>
+
+<details>
+<summary><b>Claude Desktop</b></summary>
+
+It cannot run programs itself, so it walks you through it.
+
+```text
+Help me install qFlipper Agent, so you can work on my Flipper Zero from Claude Desktop.
+Read https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/INSTALL.md and use the ID claude-desktop.
+Ask which system I have, then give me the one command to paste and tell me where to paste it. Go one step at a time.
+```
+
+</details>
+
+<details>
+<summary><b>LM Studio</b></summary>
+
+Local models cannot read web pages on their own. Paste this in PowerShell, or use the [Mac and Linux command](#or-do-it-yourself) with `lmstudio`.
+
+```text
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/install.ps1))) lmstudio
+```
+
+</details>
+
+<details>
+<summary><b>Grok Bot, Muse, or any AI website</b></summary>
+
+These connect through a web link, see [below](#use-grok-bot-muse-or-an-ai-website-experimental).
+
+```text
+Help me install qFlipper Agent, so you can work on my Flipper Zero.
+Read https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/INSTALL.md. You run in the cloud and cannot do it yourself, so ask which system I have and guide me one step at a time.
+When the app is open, show me how to turn on the private web link under SETUP.
+```
+
+</details>
+
+What it follows is in [INSTALL.md](INSTALL.md), so you can read it first.
+
+### Or do it yourself
+
+**Windows 10 or 11**, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/install.ps1 | iex
+```
+
+**Linux**, in a terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/install.sh | sh
+```
+
+Run it again to update. To connect an AI app in the same go, add its [ID](INSTALL.md#1-find-the-id-of-their-ai-app): `| sh -s -- claude-code`.
+
+### Or download it
+
+| System | File | First start |
+| --- | --- | --- |
+| Windows 10 and 11, 64-bit | [qFlipperAgentSetup-64bit.exe](../../releases/latest/download/qFlipperAgentSetup-64bit.exe) | If Windows shows "Windows protected your PC": **More info**, **Run anyway** |
+| macOS | In preparation | [Build it](#build) until then |
+| Linux, x86-64 | [qFlipperAgent-x86_64.AppImage](../../releases/latest/download/qFlipperAgent-x86_64.AppImage) | `chmod +x` it, then run it once with `rules install` so it can reach the Flipper |
+
+The files are not signed with a paid developer account, which is why Windows asks. The commands above check the download against its checksum instead. It installs next to the official qFlipper and leaves that alone.
+
+The Linux version is tested on fresh Debian 12, Ubuntu 24.04 and Fedora systems, without a Flipper. With a real Flipper it has been used on Windows 10 so far, so reports from Linux are very welcome.
 
 ## Connect an AI
 
@@ -85,14 +218,14 @@ git clone --recursive https://github.com/0xcryptj/qflipper-agent.git
 
 **Windows**: Visual Studio Build Tools, Qt 6.4.2 (MSVC) and [NSIS](https://nsis.sourceforge.io) 3.11, then `build_windows.bat`. The result is `build\qFlipperAgentSetup-64bit.exe`. `QT_DIR` and `NSIS` point to other locations, `SIGNING_TOOL` signs the result.
 
-**Linux**: in Docker, for an AppImage:
+**Linux**: with Docker, the result is `build/qFlipperAgent-x86_64.AppImage`.
 
 ```sh
-docker compose up -d
-docker compose exec dev ./build_linux.sh
+docker build -t qflipper-build docker
+docker run --rm -v "$PWD:/project" qflipper-build
 ```
 
-Or directly, with Qt 6.3 or newer (base, tools, serialport, declarative, svg, wayland, qt5-compat), libusb and zlib:
+Or without a package, with Qt 6.3 or newer (base, tools, serialport, declarative, svg, wayland, qt5-compat), libusb and zlib:
 
 ```sh
 mkdir build && cd build
@@ -100,9 +233,9 @@ qmake6 ../qFlipper.pro PREFIX=/path/to/install -spec linux-g++ CONFIG+=qtquickco
 make qmake_all && make && make install
 ```
 
-To use the Flipper as a normal user, run `./qFlipperAgent-x86_64.AppImage rules install` once.
+**macOS**: Xcode, Qt 6.5.3 with Qt 5 Compatibility and Serial Port, and [dmgbuild](https://pypi.org/project/dmgbuild/), then `./build_mac.sh`. The result is `build_mac/qFlipperAgent.dmg`, for Apple silicon and Intel.
 
-**macOS**: Xcode, and Qt 6.3.1 and libusb from the [Flipper brew tap](https://github.com/flipperdevices/homebrew-flipper), and [dmgbuild](https://pypi.org/project/dmgbuild/), then `./build_mac.sh`.
+This script has not been run yet. `smoke_test.py` checks an installed copy on any system.
 
 ## Work on it
 
