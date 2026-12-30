@@ -123,6 +123,10 @@ void AgentBridge::forward(const QByteArray &id, const QJsonObject &message)
                 retry(id, message, RETRY_MS);
             }
 
+        } else if(reply->error() == QNetworkReply::ContentNotFoundError && reply->request().url() != QUrl(McpServer::savedUrl())) {
+            // The app opened for the first time, and saved its secret, while this was still connecting
+            retry(id, message, 0);
+
         } else if(reply->error()) {
             answer(id, message, QStringLiteral("Error: the qFlipper Agent app closed or refused the connection (%1). Try again.").arg(reply->errorString()));
 
