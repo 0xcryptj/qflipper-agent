@@ -124,7 +124,7 @@ void AgentBridge::forward(const QByteArray &id, const QJsonObject &message)
             }
 
         } else if(reply->error()) {
-            answer(id, message, QStringLiteral("Error: the qFlipper Agent app closed or refused the connection. Try again."));
+            answer(id, message, QStringLiteral("Error: the qFlipper Agent app closed or refused the connection (%1). Try again.").arg(reply->errorString()));
 
         } else if(isIntroduction) {
             m_isIntroduced = true;

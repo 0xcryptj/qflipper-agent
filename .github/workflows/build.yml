@@ -93,7 +93,11 @@ jobs:
           # There is no graphics card
           $env:QT_QUICK_BACKEND = 'software'
           python smoke_test.py "$env:ProgramFiles\qFlipperAgent\qFlipperAgent.exe"
-          if ($LASTEXITCODE) { throw 'Does not start' }
+          if ($LASTEXITCODE) {
+            Get-Process qFlipperAgent -ErrorAction SilentlyContinue | Format-List Id, StartTime, Responding
+            Get-WinEvent -FilterHashtable @{LogName = 'Application'; ProviderName = 'Application Error', 'Windows Error Reporting'} -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List Message
+            throw 'Does not start'
+          }
       - uses: actions/upload-artifact@v4
         with: {name: windows, path: "build/*Setup-64bit.exe*", if-no-files-found: error}
       - if: github.ref_type == 'tag'
