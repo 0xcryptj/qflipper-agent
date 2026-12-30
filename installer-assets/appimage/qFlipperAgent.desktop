@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+StartupWMClass=qFlipperAgent
+Categories=Utility;Education
+Comment=Tell your Flipper what to do
+Icon=qFlipperAgent
+Name=qFlipper Agent
+Exec=qFlipperAgent
+Terminal=false

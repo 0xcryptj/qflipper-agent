@@ -1,0 +1,2 @@
+Icons from @lobehub/icons-static-svg 1.107.0, https://github.com/lobehub/lobe-icons (MIT License, Copyright (c) LobeHub).
+The logos are trademarks of their owners and only show which model is in use.
