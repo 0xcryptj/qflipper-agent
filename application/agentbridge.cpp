@@ -94,6 +94,7 @@ void AgentBridge::forward(const QByteArray &id, const QJsonObject &message)
 
     auto *reply = m_network.post(request, QJsonDocument(isIntroduction ? m_initialize : message).toJson(QJsonDocument::Compact));
     m_pending[id] = reply;
+    connect(reply, &QNetworkReply::requestSent, reply, [=]() { reply->setProperty("isSent", true); });
 
     connect(reply, &QNetworkReply::finished, this, [=]() {
         reply->deleteLater();
@@ -101,7 +102,8 @@ void AgentBridge::forward(const QByteArray &id, const QJsonObject &message)
         if(!m_pending.contains(id)) {
             return;
 
-        } else if(reply->error() == QNetworkReply::ConnectionRefusedError) {
+        } else if(reply->error() && !reply->property("isSent").toBool()) {
+            // The app is not open. Not by error code: on macOS a refused connection is an "unknown" error.
             m_isIntroduced = false;
 
             if(!m_launch.isValid()) {
