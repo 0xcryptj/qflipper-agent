@@ -166,7 +166,15 @@ Run it again to update. To connect an AI app in the same go, add its [ID](INSTAL
 | macOS 11 or newer, Apple silicon and Intel | [qFlipperAgent.dmg](../../releases/latest/download/qFlipperAgent.dmg) | Drag it to Applications and open it. If macOS blocks it: **System Settings**, **Privacy & Security**, **Open Anyway** |
 | Linux, x86-64 | [qFlipperAgent-x86_64.AppImage](../../releases/latest/download/qFlipperAgent-x86_64.AppImage) | `chmod +x` it, then run it once with `rules install` so it can reach the Flipper |
 
-The files are not signed with a paid developer account, which is why Windows and macOS ask. The commands above check the download against its checksum instead. It installs next to the official qFlipper and leaves that alone.
+The files are not signed with a paid developer account, which is why Windows and macOS ask. The commands above check the download against its checksum instead.
+
+GitHub signs a public proof that each file was built from this repository and not changed since. Check it with the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify qFlipperAgentSetup-64bit.exe --repo 0xcryptj/qflipper-agent
+```
+
+It installs next to the official qFlipper and leaves that alone.
 
 Every version is built, installed and started automatically on all three systems. With a real Flipper it has been used on Windows 10 so far, so reports from Mac and Linux are very welcome.
 

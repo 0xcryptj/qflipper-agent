@@ -8,6 +8,9 @@ on:
 
 permissions:
   contents: write
+  # For the public proof that the released files were built here
+  id-token: write
+  attestations: write
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -33,6 +36,9 @@ jobs:
           xvfb-run -a python3 smoke_test.py ~/.local/bin/qFlipperAgent
       - uses: actions/upload-artifact@v4
         with: {name: linux, path: "build/*.AppImage*", if-no-files-found: error}
+      - if: github.ref_type == 'tag'
+        uses: actions/attest@v4
+        with: {subject-path: build/*.AppImage}
       - if: github.ref_type == 'tag'
         run: gh release upload "$GITHUB_REF_NAME" build/*.AppImage* --clobber
 
@@ -65,6 +71,9 @@ jobs:
           arch -x86_64 /Applications/qFlipperAgent.app/Contents/MacOS/qFlipperAgent --connect-agent cursor
       - uses: actions/upload-artifact@v4
         with: {name: "${{ matrix.os }}", path: "build_mac/*.dmg*\nbuild_mac/screen.png", if-no-files-found: error}
+      - if: github.ref_type == 'tag' && matrix.os == 'macos-15'
+        uses: actions/attest@v4
+        with: {subject-path: build_mac/*.dmg}
       - if: github.ref_type == 'tag' && matrix.os == 'macos-15'
         run: gh release upload "$GITHUB_REF_NAME" build_mac/*.dmg* --clobber
 
@@ -100,6 +109,9 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with: {name: windows, path: "build/*Setup-64bit.exe*", if-no-files-found: error}
+      - if: github.ref_type == 'tag'
+        uses: actions/attest@v4
+        with: {subject-path: build/*Setup-64bit.exe}
       - if: github.ref_type == 'tag'
         shell: bash
         run: gh release upload "$GITHUB_REF_NAME" build/*Setup-64bit.exe* --clobber
