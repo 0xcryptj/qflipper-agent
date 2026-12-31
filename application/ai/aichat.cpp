@@ -95,9 +95,10 @@ AiChat::AiChat(ApplicationBackend *backend, const DeviceMetrics *metrics, QObjec
     refreshModels();
 }
 
-const QString &AiChat::progress() const
+const QString AiChat::progress() const
 {
-    return m_installer.progress();
+    const auto &progress = m_installer.progress();
+    return progress.isEmpty() && !m_calls.isEmpty() && !m_isAgentCall ? tr("Working") : progress;
 }
 
 const QVariantList &AiChat::messages() const
@@ -369,6 +370,7 @@ void AiChat::stop()
     }
 
     m_calls.clear();
+    emit progressChanged();
     m_screenRequested = false;
     m_awaitingApproval = false;
     emit approvalChanged();
@@ -758,6 +760,7 @@ void AiChat::nextCall()
 void AiChat::runCall()
 {
     const auto call = m_calls.first();
+    emit progressChanged();
 
     // Agents look after every step, which says nothing to the user
     if(call.name != QLatin1String("look_at_screen")) {
@@ -821,6 +824,7 @@ void AiChat::finishCall(const QString &result)
     m_callTimeout.stop();
 
     const auto call = m_calls.takeFirst();
+    emit progressChanged();
 
     if(result.startsWith(QLatin1String("Error: "))) {
         log(QStringLiteral("error"), result.mid(7));

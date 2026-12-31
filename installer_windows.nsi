@@ -100,6 +100,10 @@
   !define MUI_FINISHPAGE_RUN
   !define MUI_FINISHPAGE_RUN_TEXT "Run ${TITLE} now"
   !define MUI_FINISHPAGE_RUN_FUNCTION runAsUser
+  ; The "readme" checkbox is the only other one that this page has
+  !define MUI_FINISHPAGE_SHOWREADME
+  !define MUI_FINISHPAGE_SHOWREADME_TEXT "Add icon to desktop"
+  !define MUI_FINISHPAGE_SHOWREADME_FUNCTION addDesktopIcon
   !define MUI_FINISHPAGE_LINK "More Info --> Flipper Zero Documentation"
   !define MUI_FINISHPAGE_LINK_LOCATION "https://docs.flipperzero.one"
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW showHiDpi ; HiDpi replace image hack for finish page
@@ -131,6 +135,10 @@
   ; The installer is an administrator, the app should not be
   Function runAsUser
     Exec '"$WINDIR\explorer.exe" "$INSTDIR\${NAME}.exe"'
+  FunctionEnd
+
+  Function addDesktopIcon
+    CreateShortCut "$DESKTOP\${TITLE}.lnk" "$INSTDIR\${NAME}.exe"
   FunctionEnd
 
 ;--------------------------------
@@ -193,8 +201,11 @@ Section "Start menu entry" StartMenuSection
 	CreateShortCut "$SMPROGRAMS\${TITLE}.lnk" "$INSTDIR\${NAME}.exe"
 SectionEnd
 
-Section "Desktop shortcut" DesktopShortcutSection
-	CreateShortCut "$DESKTOP\${TITLE}.lnk" "$INSTDIR\${NAME}.exe"
+; The last page asks, which the install script does not show
+Section "-Desktop icon"
+  ${If} ${Silent}
+    Call addDesktopIcon
+  ${EndIf}
 SectionEnd
 
 Section "-Cleanup"
@@ -246,14 +257,12 @@ SectionEnd
   ;Language strings
   LangString DESC_UsbDriverSection ${LANG_ENGLISH} "STM32 Bootloader Driver for Flipper DFU mode"
   LangString DESC_StartMenuSection ${LANG_ENGLISH} "Add ${TITLE} to Windows Start menu"
-  LangString DESC_DesktopShortcutSection ${LANG_ENGLISH} "Create a ${TITLE} shortcut on Desktop"
   LangString DESC_RemoveDriversSection ${LANG_ENGLISH} "Remove all STM32 USB drivers from the system"
   LangString DESC_UninstallqFlipperSection ${LANG_ENGLISH} "Remove ${TITLE} from this computer"
   ;Assign language strings to install sections
   !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
     !insertmacro MUI_DESCRIPTION_TEXT ${UsbDriverSection} $(DESC_UsbDriverSection)
     !insertmacro MUI_DESCRIPTION_TEXT ${StartMenuSection} $(DESC_StartMenuSection)
-    !insertmacro MUI_DESCRIPTION_TEXT ${DesktopShortcutSection} $(DESC_DesktopShortcutSection)
   !insertmacro MUI_FUNCTION_DESCRIPTION_END
   ;Assign language strings to UNinstall sections
   !insertmacro MUI_UNFUNCTION_DESCRIPTION_BEGIN

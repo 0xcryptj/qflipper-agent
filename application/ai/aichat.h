@@ -55,7 +55,7 @@ public:
 
     const QVariantList &messages() const;
     bool busy() const;
-    const QString &progress() const;
+    const QString progress() const;
     const QVariantMap approval() const;
 
     bool autoApprove() const;

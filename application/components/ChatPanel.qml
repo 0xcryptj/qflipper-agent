@@ -102,6 +102,65 @@ FocusScope {
         }
     }
 
+    property bool isWorking: Chat.busy
+    property int workingSeconds: 0
+
+    onIsWorkingChanged: workingSeconds = 0
+
+    // Agents work in many short steps, without this the line would flicker between them
+    Timer {
+        id: agentPause
+        interval: 3000
+        onTriggered: panel.isWorking = Chat.busy
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: panel.isWorking && !panel.needsApproval
+        onTriggered: ++panel.workingSeconds
+    }
+
+    Connections {
+        target: Chat
+
+        function onBusyChanged() {
+            if(!Chat.busy && Chat.agent) return agentPause.restart();
+            agentPause.stop();
+            panel.isWorking = Chat.busy;
+        }
+    }
+
+    // The dots that command line agents spin, drawn as not every font has them
+    component Spinner: Grid {
+        id: spinner
+
+        readonly property var frames: [0x0b, 0x19, 0x39, 0x38, 0x3c, 0x34, 0x26, 0x27, 0x07, 0x0f]
+        property int frame: 0
+
+        rows: 3
+        flow: Grid.TopToBottom
+        spacing: 2
+
+        Repeater {
+            model: 6
+
+            Rectangle {
+                width: 4
+                height: 4
+                color: Theme.color.lightorange2
+                opacity: spinner.frames[spinner.frame] >> index & 1 ? 1 : 0.15
+            }
+        }
+
+        Timer {
+            interval: 80
+            repeat: true
+            running: spinner.visible
+            onTriggered: spinner.frame = (spinner.frame + 1) % spinner.frames.length
+        }
+    }
+
     Connections {
         target: panel.Window.window
 
@@ -149,6 +208,13 @@ FocusScope {
                     text: modelData
                 }
             }
+        }
+
+        Spinner {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 16
+            visible: panel.isWorking
         }
     }
 
@@ -730,11 +796,23 @@ FocusScope {
                 }
             }
 
-            ChatText {
+            RowLayout {
                 Layout.fillWidth: true
-                visible: Chat.busy && !panel.needsApproval
-                color: Theme.color.mediumorange1
-                text: Chat.progress || qsTr("Working...")
+                visible: panel.isWorking && !panel.needsApproval
+                spacing: 10
+
+                Spinner {}
+
+                ChatText {
+                    Layout.fillWidth: true
+                    text: Chat.progress || (Chat.agent ? qsTr("%1 is working").arg(Chat.agent) : qsTr("Thinking"))
+                }
+
+                ChatText {
+                    color: Theme.color.mediumorange1
+                    text: panel.workingSeconds < 60 ? qsTr("%1s").arg(panel.workingSeconds) :
+                          qsTr("%1m %2s").arg(Math.floor(panel.workingSeconds / 60)).arg(panel.workingSeconds % 60)
+                }
             }
 
             Rectangle {
@@ -802,34 +880,14 @@ FocusScope {
                 spacing: 6
                 Layout.fillWidth: true
 
-                TextField {
-                    id: input
-
+                ScrollView {
                     focus: true
+                    clip: true
+                    padding: 2 // The border
+                    contentWidth: availableWidth
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 42
-
-                    selectByMouse: true
-                    placeholderText: qsTr("Message your Flipper")
-                    placeholderTextColor: Theme.color.mediumorange1
-
-                    font.pixelSize: 16
-                    font.family: "Share Tech Mono"
-                    font.letterSpacing: -1
-                    color: Theme.color.lightorange2
-                    selectionColor: Theme.color.lightorange2
-                    selectedTextColor: Theme.color.darkorange1
-
-                    Accessible.name: placeholderText
-                    onAccepted: panel.submit()
-
-                    Keys.onPressed: function(event) {
-                        const pages = {[Qt.Key_PageUp]: -0.8, [Qt.Key_PageDown]: 0.8, [Qt.Key_Up]: -0.2, [Qt.Key_Down]: 0.2}[event.key];
-                        if(pages) {
-                            list.scrollBy(pages * list.height);
-                            event.accepted = true;
-                        }
-                    }
+                    // Grows with the text up to a third of the chat, then scrolls
+                    Layout.preferredHeight: Math.max(42, Math.min(input.implicitHeight + 4, panel.height / 3))
 
                     background: Rectangle {
                         radius: 5
@@ -837,13 +895,56 @@ FocusScope {
                         border.width: 2
                         border.color: input.activeFocus ? Theme.color.lightorange2 : Theme.color.mediumorange1
                     }
+
+                    TextArea {
+                        id: input
+
+                        focus: true
+                        selectByMouse: true
+                        wrapMode: TextArea.Wrap
+                        placeholderText: qsTr("Message your Flipper")
+                        placeholderTextColor: Theme.color.mediumorange1
+
+                        padding: 8
+                        rightPadding: 14
+                        verticalAlignment: TextArea.AlignVCenter
+
+                        font.pixelSize: 16
+                        font.family: "Share Tech Mono"
+                        font.letterSpacing: -1
+                        color: Theme.color.lightorange2
+                        selectionColor: Theme.color.lightorange2
+                        selectedTextColor: Theme.color.darkorange1
+
+                        Accessible.name: placeholderText
+                        background: null
+
+                        Keys.onPressed: function(event) {
+                            const isEnter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter;
+                            const pages = {[Qt.Key_PageUp]: -0.8, [Qt.Key_PageDown]: 0.8, [Qt.Key_Up]: -0.2, [Qt.Key_Down]: 0.2}[event.key];
+                            const isArrow = event.key === Qt.Key_Up || event.key === Qt.Key_Down;
+
+                            if(isEnter && !(event.modifiers & Qt.ShiftModifier)) {
+                                panel.submit();
+                                event.accepted = true;
+                            } else if(pages && !(isArrow && lineCount > 1)) {
+                                list.scrollBy(pages * list.height);
+                                event.accepted = true;
+                            }
+                        }
+                    }
                 }
 
                 Button {
                     text: Chat.busy ? qsTr("Stop") : qsTr("Send")
                     enabled: Chat.busy || input.text.trim()
                     Layout.preferredWidth: 76
-                    onClicked: Chat.busy ? Chat.stop() : panel.submit()
+                    Layout.alignment: Qt.AlignBottom
+                    onClicked: {
+                        if(!Chat.busy) return panel.submit();
+                        Chat.stop();
+                        panel.isWorking = false;
+                    }
                 }
             }
 
