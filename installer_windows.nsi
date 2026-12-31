@@ -21,7 +21,6 @@
   !define /ifndef COMPANY "qFlipper Agent contributors"
   !define /ifndef ARCH_BITS 64
   !define UNINSTALL_EXE "$INSTDIR\uninstall.exe"
-  !define VCREDIST_EXE "$INSTDIR\vc_redist.x${ARCH_BITS}.exe"
   !define UNINSTALL_REG_PATH "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
   !define STM32_DRIVER_PATH "$INSTDIR\STM32 Driver"
 
@@ -48,8 +47,9 @@
   !delfile "${StdOut}"
   !undef StdOut
 
-  ; Default installation Dir. On Windows it will be C:\Program Files\qFlipper
-  InstallDir "$PROGRAMFILES64\${NAME}"
+  ; Only for this user. This needs no administrator, so Windows does not ask about an unknown publisher.
+  RequestExecutionLevel user
+  InstallDir "$LOCALAPPDATA\Programs\${NAME}"
 
   ; Installer/Uninstaller Icon
   !define MUI_ICON "installer-assets\icons\${NAME}-installer.ico"
@@ -97,9 +97,8 @@
   !insertmacro MUI_PAGE_INSTFILES
 
   !define MUI_FINISHPAGE_TITLE "${TITLE} ${VERSION} Setup Complete"
-  !define MUI_FINISHPAGE_RUN
+  !define MUI_FINISHPAGE_RUN "$INSTDIR\${NAME}.exe"
   !define MUI_FINISHPAGE_RUN_TEXT "Run ${TITLE} now"
-  !define MUI_FINISHPAGE_RUN_FUNCTION runAsUser
   ; The "readme" checkbox is the only other one that this page has
   !define MUI_FINISHPAGE_SHOWREADME
   !define MUI_FINISHPAGE_SHOWREADME_TEXT "Add icon to desktop"
@@ -132,11 +131,6 @@
     Sleep 500
   !macroend
 
-  ; The installer is an administrator, the app should not be
-  Function runAsUser
-    Exec '"$WINDIR\explorer.exe" "$INSTDIR\${NAME}.exe"'
-  FunctionEnd
-
   Function addDesktopIcon
     CreateShortCut "$DESKTOP\${TITLE}.lnk" "$INSTDIR\${NAME}.exe"
   FunctionEnd
@@ -157,10 +151,27 @@ Section "-Main Application"
     ; Use 64bit registry keys, not WOW6432Node
     SetRegView 64 
 
-    ; Sets the context of shell folders to "All Users"
-    SetShellVarContext all    
+    ; Up to 2.3.1 it was installed for all users, which takes an administrator to remove
+    ReadRegStr $R1 HKLM "Software\${NAME}" ""
+    ${If} $R1 != ""
+    ${AndIf} ${FileExists} "$R1\uninstall.exe"
+      DetailPrint "Removing the older version from $R1..."
+      ClearErrors
+      ExecShellWait "runas" "$R1\uninstall.exe" "/S"
+      ${If} ${Errors}
+        MessageBox MB_OK|MB_ICONSTOP "The older version has to be removed first. Start this again and answer Yes, or remove it in Windows Settings, Apps." /SD IDOK
+        Abort
+      ${EndIf}
+      ; It goes on in a copy of itself
+      ${For} $0 1 120
+        ${IfNot} ${FileExists} "$R1\${NAME}.exe"
+          ${Break}
+        ${EndIf}
+        Sleep 500
+      ${Next}
+    ${EndIf}
+
     !insertmacro StopApp
-    SetShellVarContext current
 
     ${If} ${FileExists} "$INSTDIR\${NAME}.exe"
       RMDir /r "$INSTDIR"
@@ -173,28 +184,28 @@ Section "-Main Application"
     File /r "build\${NAME}\*"
     
 
-    ; Does nothing if the same or a newer version is there
-    DetailPrint "Installing the Microsoft Visual C++ runtime..."
-    ExecWait '"${VCREDIST_EXE}" /install /quiet /norestart' $0
-    DetailPrint "Microsoft Visual C++ runtime: $0"
-
     WriteUninstaller "${UNINSTALL_EXE}"
 
-    WriteRegStr HKLM "Software\${NAME}" "" $INSTDIR ; Save real install path for next update
-    WriteRegStr HKLM "${UNINSTALL_REG_PATH}" "DisplayName" "${TITLE} ${VERSION}"
-    WriteRegStr HKLM "${UNINSTALL_REG_PATH}" "Publisher" "${COMPANY}"
-    WriteRegStr HKLM "${UNINSTALL_REG_PATH}" "UninstallString" "$\"${UNINSTALL_EXE}$\""
-    WriteRegStr HKLM "${UNINSTALL_REG_PATH}" "QuietUninstallString" "$\"${UNINSTALL_EXE}$\" /S"
-    WriteRegStr HKLM "${UNINSTALL_REG_PATH}" "DisplayIcon" "$\"$INSTDIR\${NAME}.exe$\""
-    WriteRegStr HKLM "${UNINSTALL_REG_PATH}" "DisplayVersion" "${VERSION}"
-    WriteRegDWORD HKLM "${UNINSTALL_REG_PATH}" "NoModify" 1
-    WriteRegDWORD HKLM "${UNINSTALL_REG_PATH}" "NoRepair" 1
+    WriteRegStr HKCU "Software\${NAME}" "" $INSTDIR ; Save real install path for next update
+    WriteRegStr HKCU "${UNINSTALL_REG_PATH}" "DisplayName" "${TITLE} ${VERSION}"
+    WriteRegStr HKCU "${UNINSTALL_REG_PATH}" "Publisher" "${COMPANY}"
+    WriteRegStr HKCU "${UNINSTALL_REG_PATH}" "UninstallString" "$\"${UNINSTALL_EXE}$\""
+    WriteRegStr HKCU "${UNINSTALL_REG_PATH}" "QuietUninstallString" "$\"${UNINSTALL_EXE}$\" /S"
+    WriteRegStr HKCU "${UNINSTALL_REG_PATH}" "DisplayIcon" "$\"$INSTDIR\${NAME}.exe$\""
+    WriteRegStr HKCU "${UNINSTALL_REG_PATH}" "DisplayVersion" "${VERSION}"
+    WriteRegDWORD HKCU "${UNINSTALL_REG_PATH}" "NoModify" 1
+    WriteRegDWORD HKCU "${UNINSTALL_REG_PATH}" "NoRepair" 1
 SectionEnd
 
 Section "USB DFU Driver" UsbDriverSection
-  DetailPrint "Installing STM32 DFU Driver..."
   ${DisableX64FSRedirection}
-	nsExec::ExecToLog '"$SYSDIR\pnputil.exe" /add-driver "${STM32_DRIVER_PATH}\STM32Bootloader.inf" /install'
+  ${If} ${FileExists} "$SYSDIR\DriverStore\FileRepository\stm32bootloader.inf_amd64_*"
+    DetailPrint "The STM32 DFU driver is already there"
+  ${Else}
+    ; Windows asks for this program of its own. Everything but repairing a Flipper works without the driver.
+    DetailPrint "Installing STM32 DFU Driver..."
+    ExecShellWait "runas" "$SYSDIR\pnputil.exe" '/add-driver "${STM32_DRIVER_PATH}\STM32Bootloader.inf" /install' SW_HIDE
+  ${EndIf}
 SectionEnd
 
 Section "Start menu entry" StartMenuSection
@@ -213,19 +224,18 @@ Section "-Cleanup"
     ; Use 64bit registry keys, not WOW6432Node
     SetRegView 64 
 
-	Delete "${VCREDIST_EXE}"
 	;RMDir /r "${STM32_DRIVER_PATH}"
 
 	${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
 	IntFmt $0 "0x%08X" $0
-	WriteRegDWORD HKLM "${UNINSTALL_REG_PATH}" "EstimatedSize" "$0"
+	WriteRegDWORD HKCU "${UNINSTALL_REG_PATH}" "EstimatedSize" "$0"
 SectionEnd
 
 
 ; Section to remove all Flipper Drivers, unchecked by default
 Section /o "un.Remove Drivers" RemoveDriversSection
   DetailPrint "Removing drivers. This may take a while..."
-  nsExec::ExecToLog '$SYSDIR\WindowsPowerShell\v1.0\powershell.exe -ExecutionPolicy RemoteSigned -File "${STM32_DRIVER_PATH}\delete_all_dfu_drivers.ps1"'
+  ExecShellWait "runas" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" '-ExecutionPolicy RemoteSigned -File "${STM32_DRIVER_PATH}\delete_all_dfu_drivers.ps1"'
 SectionEnd
 
 ;--------------------------------
@@ -244,8 +254,8 @@ Section "un.Uninstall ${TITLE}" UninstallqFlipperSection
   Delete "$DESKTOP\${TITLE}.lnk"
   Delete "$SMPROGRAMS\${TITLE}.lnk"
   Delete "$INSTDIR\uninstall.exe"
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
-  DeleteRegKey HKLM "Software\${NAME}"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
+  DeleteRegKey HKCU "Software\${NAME}"
   RMDir /r "$INSTDIR"
 SectionEnd
 
@@ -255,7 +265,7 @@ SectionEnd
 ; A text hovers over a component on choosing components to install on MUI_PAGE_COMPONENTS
    
   ;Language strings
-  LangString DESC_UsbDriverSection ${LANG_ENGLISH} "STM32 Bootloader Driver for Flipper DFU mode"
+  LangString DESC_UsbDriverSection ${LANG_ENGLISH} "For repairing a Flipper in recovery mode. Windows asks for permission."
   LangString DESC_StartMenuSection ${LANG_ENGLISH} "Add ${TITLE} to Windows Start menu"
   LangString DESC_RemoveDriversSection ${LANG_ENGLISH} "Remove all STM32 USB drivers from the system"
   LangString DESC_UninstallqFlipperSection ${LANG_ENGLISH} "Remove ${TITLE} from this computer"
@@ -290,7 +300,7 @@ SectionEnd
      ${EndIf}  
 
     ; Get install dir from Registry
-    ReadRegStr $R0 HKLM "Software\${NAME}" ""
+    ReadRegStr $R0 HKCU "Software\${NAME}" ""
     ; Set $INSTDIR only if registry value not empty
     ${If} $R0 != ""  
       StrCpy $INSTDIR $R0

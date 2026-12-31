@@ -43,7 +43,7 @@ install_udev_rules() {
     fi
 
     # Root cannot read inside a running AppImage, so the rules go through the pipe
-    if cat "$SOURCE_RULES_FILE" | as_root sh -c 'cat > "$1" && udevadm control --reload-rules && udevadm trigger' sh "$TARGET_RULES_FILE"; then
+    if cat "$SOURCE_RULES_FILE" | as_root sh -c 'cat > "$1" && udevadm control --reload-rules && udevadm trigger && { udevadm settle --timeout=5 || :; }' sh "$TARGET_RULES_FILE"; then
         printf "Device rules have been installed successfully. You're good to go!\n"
     else
         printf 'Device rules could not be installed. Run this in a terminal: "%s" rules install\n' "$APPIMAGE"
@@ -67,7 +67,18 @@ uninstall_udev_rules() {
     fi
 }
 
+# Without the rules the app does not see the Flipper. Asks for the password once, not at every start.
+first_start() {
+    local ASKED="${XDG_CONFIG_HOME:-$HOME/.config}/qFlipperAgent-rules-asked"
+
+    if [ -d "$RULES_DIR" ] && ! [ -e "$TARGET_RULES_FILE" ] && ! [ -e "/usr/lib/udev/rules.d/$RULES_FILE_NAME" ] && ! [ -e "$ASKED" ]; then
+        mkdir -p "$(dirname "$ASKED")" && touch "$ASKED" || :
+        (install_udev_rules) || :
+    fi
+}
+
 if [[ $# -eq 0 ]]; then
+    first_start
     "$THIS_DIR"/usr/bin/qFlipperAgent
 elif [[ "$1" = 'gui' ]]; then
     shift 1

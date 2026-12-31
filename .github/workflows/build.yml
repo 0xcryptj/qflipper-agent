@@ -33,7 +33,11 @@ jobs:
           sh install.sh cursor
           grep -q '"flipper"' ~/.cursor/mcp.json
           test -f /etc/udev/rules.d/42-flipperzero.rules
+          # Somebody who only downloaded the file is asked for the password when the app opens
+          sudo rm /etc/udev/rules.d/42-flipperzero.rules
+          printf '#!/bin/sh\nexec sudo -n "$@"\n' | sudo tee /usr/local/bin/pkexec >/dev/null && sudo chmod +x /usr/local/bin/pkexec
           xvfb-run -a python3 smoke_test.py ~/.local/bin/qFlipperAgent
+          test -s /etc/udev/rules.d/42-flipperzero.rules
       - uses: actions/upload-artifact@v4
         with: {name: linux, path: "build/*.AppImage*", if-no-files-found: error}
       - if: github.ref_type == 'tag'
@@ -101,7 +105,7 @@ jobs:
           if (-not (Select-String -Quiet '"flipper"' "$env:USERPROFILE\.cursor\mcp.json")) { throw 'Not connected' }
           # There is no graphics card
           $env:QT_QUICK_BACKEND = 'software'
-          python smoke_test.py "$env:ProgramFiles\qFlipperAgent\qFlipperAgent.exe"
+          python smoke_test.py "$env:LOCALAPPDATA\Programs\qFlipperAgent\qFlipperAgent.exe"
           if ($LASTEXITCODE) {
             Get-Process qFlipperAgent -ErrorAction SilentlyContinue | Format-List Id, StartTime, Responding
             Get-WinEvent -FilterHashtable @{LogName = 'Application'; ProviderName = 'Application Error', 'Windows Error Reporting'} -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List Message

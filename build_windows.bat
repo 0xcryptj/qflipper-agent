@@ -47,7 +47,9 @@ if not exist "%DEPS_DIR%\driver.zip" curl -fL -o "%DEPS_DIR%\driver.zip" https:/
 certutil -hashfile "%DEPS_DIR%\driver.zip" SHA256 | findstr /i %DRIVER_SHA256% >nul || (echo The driver package has changed && goto error)
 %SystemRoot%\System32\tar.exe -xf "%DEPS_DIR%\driver.zip" -C "%DIST_DIR%" || goto error
 
-copy /Y "%VCToolsRedistDir%vc_redist.x64.exe" "%DIST_DIR%" >nul || goto error
+rem Next to the app, as installing them takes an administrator
+for /d %%i in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do copy /Y "%%i\*.dll" "%DIST_DIR%" >nul || goto error
+if not exist "%DIST_DIR%\vcruntime140.dll" echo Could not find the Visual C++ runtime && goto error
 copy /Y "%PROJECT_DIR%\LICENSE" "%DIST_DIR%\LICENSE.txt" >nul || goto error
 
 if defined SIGNING_TOOL (

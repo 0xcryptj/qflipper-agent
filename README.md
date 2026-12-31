@@ -150,6 +150,8 @@ What it follows is in [INSTALL.md](INSTALL.md), so you can read it first.
 irm https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/install.ps1 | iex
 ```
 
+This way there is no warning about an unknown publisher, and no administrator is needed. Windows may ask once whether its own driver tool can add the driver that repairs a Flipper. Everything else works without it.
+
 **macOS and Linux**, in a terminal:
 
 ```sh
@@ -162,9 +164,9 @@ Run it again to update. To connect an AI app in the same go, add its [ID](INSTAL
 
 | System | File | First start |
 | --- | --- | --- |
-| Windows 10 and 11, 64-bit | [qFlipperAgentSetup-64bit.exe](../../releases/latest/download/qFlipperAgentSetup-64bit.exe) | If Windows shows "Windows protected your PC": **More info**, **Run anyway** |
+| Windows 10 and 11, 64-bit | [qFlipperAgentSetup-64bit.exe](../../releases/latest/download/qFlipperAgentSetup-64bit.exe) | If Windows shows "Windows protected your PC": **More info**, **Run anyway**. The command above avoids this |
 | macOS 11 or newer, Apple silicon and Intel | [qFlipperAgent.dmg](../../releases/latest/download/qFlipperAgent.dmg) | Drag it to Applications and open it. If macOS blocks it: **System Settings**, **Privacy & Security**, **Open Anyway** |
-| Linux, x86-64 | [qFlipperAgent-x86_64.AppImage](../../releases/latest/download/qFlipperAgent-x86_64.AppImage) | `chmod +x` it, then run it once with `rules install` so it can reach the Flipper |
+| Linux, x86-64 | [qFlipperAgent-x86_64.AppImage](../../releases/latest/download/qFlipperAgent-x86_64.AppImage) | Allow it to run: right-click, **Properties**, **Executable as Program** (or `chmod +x`). Open it, and enter your password once so it can reach the Flipper |
 
 The files are not signed with a paid developer account, which is why Windows and macOS ask. The commands above check the download against its checksum instead.
 

@@ -23,12 +23,11 @@ try {
         throw 'The download is damaged, try again.'
     }
 
-    'Installing. Windows asks for permission, please answer Yes.'
-    $process = Start-Process $setup '/S' -Verb RunAs -Wait -PassThru
+    'Installing. If Windows asks for permission, it is for the driver that repairs a Flipper, or to remove an older version.'
+    $process = Start-Process $setup '/S' -Wait -PassThru
     if ($process.ExitCode) { throw "The installer stopped with code $($process.ExitCode)." }
 
-    $key = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64').OpenSubKey('Software\qFlipperAgent')
-    $app = Join-Path $key.GetValue('') 'qFlipperAgent.exe'
+    $app = Join-Path (Get-Item HKCU:\Software\qFlipperAgent).GetValue('') 'qFlipperAgent.exe'
     "Installed: $app"
 
     if ($Agent) {

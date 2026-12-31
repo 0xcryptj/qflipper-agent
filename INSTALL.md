@@ -25,7 +25,7 @@ Something else: leave the ID out, and see [Other apps](#other-apps).
 
 Say first what will happen: it downloads the app from this repository's latest release, checks its checksum, installs it, and adds a server called `flipper` to the settings of their AI app. Replace `claude-code` with the ID.
 
-**Windows 10 or 11, 64-bit** (PowerShell). Windows shows a permission window, which only the user can answer:
+**Windows 10 or 11, 64-bit** (PowerShell). It needs no administrator. If Windows asks for permission, it is for the driver that repairs a Flipper, or to remove a version before 2.4.0. Only the user can answer that:
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/0xcryptj/qflipper-agent/main/install.ps1))) claude-code
@@ -56,7 +56,7 @@ Installed programs:
 
 | System | Program |
 | --- | --- |
-| Windows | `C:\Program Files\qFlipperAgent\qFlipperAgent.exe` |
+| Windows | `%LOCALAPPDATA%\Programs\qFlipperAgent\qFlipperAgent.exe` |
 | macOS | `/Applications/qFlipperAgent.app/Contents/MacOS/qFlipperAgent` |
 | Linux | `~/.local/bin/qFlipperAgent` |
 
